@@ -1,0 +1,44 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;width:1720px;height:1042px;background:#fff;position:relative;font-family:"Noto Sans CJK TC","Noto Sans TC",sans-serif;color:#1c1c1c;font-size:15px;line-height:1.5}
+.b{position:absolute;border:2px solid;border-radius:9px;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:6px 10px;z-index:2}
+.l{text-align:left;justify-content:flex-start;padding:14px 18px}
+.d{background:#f5f5f5;border-color:#666}.m{background:#ffe6cc;border-color:#d79b00}.f{background:#dae8fc;border-color:#6c8ebf}.t{background:#d5e8d4;border-color:#5f9e46;border-width:3px}.r{background:#f8cecc;border-color:#b85450}.w{background:#fff;border-color:#666}.p{background:#eee6f3;border-color:#9673a6}
+b{font-weight:700}h3{margin:0 0 6px;font-size:17px}small{font-size:13px;color:#444}i{font-family:"Liberation Serif","DejaVu Serif",serif;font-size:1.08em}sub,sup{font-size:.7em;line-height:0}
+.x{position:absolute;z-index:3;background:#fff;padding:0 4px;font-size:14px}
+svg{position:absolute;inset:0;z-index:1}
+</style>
+<div style="position:absolute;top:16px;width:100%;text-align:center;font-size:25px;font-weight:700">和弦條件式旋律補全：凍結底模 + 輕量和弦 Adapter</div>
+<div style="position:absolute;top:62px;width:100%;display:flex;justify-content:center;gap:34px">
+<span><span style="display:inline-block;width:24px;height:14px;background:#dae8fc;border:2px solid #6c8ebf;vertical-align:-2px"></span> 凍結（階段一訓練好的底模 Ⓐ）</span>
+<span><span style="display:inline-block;width:24px;height:14px;background:#d5e8d4;border:3px solid #5f9e46;vertical-align:-2px"></span> 可訓練（階段二的和弦 adapter）</span></div>
+
+<div style="position:absolute;left:635px;top:108px;width:580px;height:440px;border:2px dashed #888;border-radius:12px;background:#fcfcfc;z-index:0"></div>
+<div class="x" style="left:655px;top:118px;background:none"><b>Transformer 第 ℓ 層（共 8 層）</b>　<small>省略 LayerNorm</small></div>
+
+<svg width="1720" height="1042" fill="none" stroke="#333" stroke-width="2"><defs><marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#333" stroke="none"/></marker><marker id="g" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#4b8534" stroke="none"/></marker></defs>
+<g marker-end="url(#a)"><path d="M200 220H234"/><path d="M425 220H459"/><path d="M590 220H689"/><path d="M860 220H907"/><path d="M953 220H1014"/><path d="M1180 220H1254"/><path d="M1425 220H1464"/><path d="M1577 345V283"/><path d="M1340 280V424"/></g>
+<g stroke="#4b8534" stroke-width="2.5" marker-end="url(#g)"><path d="M662 220V430H688"/><path d="M860 430H879"/><path d="M930 388V245"/><path d="M200 655H234"/><path d="M600 655H639"/><path d="M775 590V493"/></g><circle cx="662" cy="220" r="4" fill="#4b8534" stroke="none"/></svg>
+
+<div class="b d" style="left:30px;top:155px;width:170px;height:130px"><b>旋律片段</b><span>16 小節 MIDI token</span><span><i>x</i> = (<i>x</i><sub>1</sub>,…,<i>x</i><sub>256</sub>)</span><small>POP909 · 16 分音符格</small></div>
+<div class="b m" style="left:235px;top:155px;width:190px;height:130px"><b>遮罩 <i>M</i></b><span>連續 2 或 4 小節</span><span><i>x</i><sub>M</sub> → [MASK]</span><small>前後文 <i>x</i><sub>C</sub> 保留</small></div>
+<div class="b f" style="left:460px;top:155px;width:130px;height:130px"><b>Token 嵌入</b><span><i>E</i>(<i>x</i><sub>t</sub>) + PE(<i>t</i>)</span></div>
+<div class="b f" style="left:690px;top:165px;width:170px;height:110px"><b>Self-Attention</b><span>雙向</span><small>前後文都看得到</small></div>
+<div class="b w" style="left:908px;top:198px;width:44px;height:44px;border-radius:50%;font-size:24px;padding:0;line-height:1;background:#fff2cc;border-color:#d6b656">+</div>
+<div class="b f" style="left:1015px;top:165px;width:165px;height:110px"><b>FFN</b><small>含殘差連接</small></div>
+<div class="b t" style="left:690px;top:370px;width:170px;height:120px"><b>和弦 Cross-Attn</b><span>RoPE 對齊時間</span><small><i>W′</i><sub>k</sub>、<i>W′</i><sub>v</sub> 複製自<br>Self-Attention</small></div>
+<div class="b t" style="left:880px;top:388px;width:110px;height:84px"><b>Zero-init</b><span>線性層 <i>Z</i></span></div>
+<div class="x" style="left:1005px;top:392px;background:none;width:205px;font-size:14px"><b>訓練開始時 <i>Z</i> = 0</b><br>所以 Ⓑ、Ⓒ 與 Ⓐ 完全相同，<br>之後的差異都來自 adapter</div>
+<div class="x" style="left:671px;top:315px;background:none;color:#3c6e28"><b>Q</b>（旋律）</div><div class="x" style="left:786px;top:508px;background:none;color:#3c6e28"><b>K、V</b>（和弦）</div>
+<div class="b f" style="left:1255px;top:155px;width:170px;height:130px"><b>輸出頭</b><span>Linear + softmax</span><span><i>p</i><sub>θ</sub>(<i>x</i><sub>t</sub> | <i>x</i><sub>C</sub>, <i>c</i><sub>M</sub>)</span></div>
+<div class="b r" style="left:1465px;top:155px;width:225px;height:126px"><b>損失：只算遮罩區</b><span>ℒ = −Σ<sub>t∈M</sub> log <i>p</i><sub>θ</sub>(<i>x</i><sub>t</sub> | <i>x</i><sub>C</sub>, <i>c</i><sub>M</sub>)</span><small>Cross-entropy</small></div>
+<div class="b d" style="left:1465px;top:346px;width:225px;height:50px"><span>被遮住的真值 <i>x</i><sub>M</sub></span></div>
+<div class="b p" style="left:1255px;top:426px;width:435px;height:122px;border-style:dashed"><b>推論：用 Ⓐ 當無條件模型做 CFG</b><span>logits = ℓ<sub>Ⓐ</sub> + λ (ℓ<sub>和弦</sub> − ℓ<sub>Ⓐ</sub>)</span><span>由左到右抽樣 → MIDI / WAV 試聽</span></div>
+
+<div class="b d" style="left:30px;top:595px;width:170px;height:120px"><b>和弦與調性標註</b><span>POP909</span><small>每小節一個和弦 <i>c</i><sub>k</sub></small></div>
+<div class="b t l" style="left:235px;top:578px;width:365px;height:154px;padding:8px 16px;justify-content:center"><b>和弦編碼 φ（每次訓練擇一）</b><span>Ⓑ 絕對：(root, quality)</span><span>Ⓒ 相對：((root − tonic) mod 12, quality, mode)</span><span>Ⓓ 對照：打亂的和弦</span><small>Ⓐ 無和弦：不接 adapter</small></div>
+<div class="b t" style="left:640px;top:591px;width:270px;height:128px"><b>和弦嵌入 <i>W</i><sub>c</sub> <i>e</i>(φ(<i>c</i><sub>k</sub>))</b><span>廣播到該小節的 16 格</span><small>只保留遮罩區 <i>k</i> ∈ <i>M</i>，<br>與前後文 <i>x</i><sub>C</sub> 互補</small></div>
+<div class="b w" style="left:955px;top:591px;width:735px;height:128px;gap:8px"><b>每一層的計算</b><span style="font-size:17px"><i>h′</i> = <i>h</i><sup>ℓ−1</sup> + SelfAttn(<i>h</i><sup>ℓ−1</sup>) + <span style="background:#d5e8d4;padding:2px 6px;border-radius:4px"><i>Z</i> · CrossAttn(Q = <i>h</i><sup>ℓ−1</sup>, K = V = <i>c</i><sub>M</sub>)</span></span><span style="font-size:17px"><i>h</i><sup>ℓ</sup> = <i>h′</i> + FFN(<i>h′</i>)</span></div>
+
+<div class="b w l" style="left:30px;top:775px;width:490px;height:240px"><h3>兩階段訓練</h3><span><b>階段一：底模 Ⓐ</b>（約 14.3M 參數）</span><span>不看和弦，學會用前後文補旋律。</span><span style="margin-top:10px"><b>階段二：和弦 adapter</b>（約 3.6M 參數）</span><span>凍結 Ⓐ，分別訓練 Ⓑ、Ⓒ、Ⓓ，其餘設定相同。</span><small style="margin-top:12px">H2 需要先用留出部分調性的資料重訓 Ⓐ。</small></div>
+<div class="b w l" style="left:550px;top:775px;width:590px;height:240px"><h3>實驗假設</h3><span><b>H1　和弦有幫助</b></span><span>NLL<sub>Ⓐ</sub> − NLL<sub>Ⓑ/Ⓒ</sub> &gt; 0，且 Ⓑ、Ⓒ 優於打亂和弦的 Ⓓ</span><span style="margin-top:8px"><b>H2　相對編碼較能泛化</b></span><span>在沒訓練過的調上，Ⓒ 的 NLL 退化小於 Ⓑ</span><span style="margin-top:8px"><b>H3　跨調接縫</b>（樣本少，僅供參考）</span><span>前後文不同調時，Ⓒ 的接縫 NLL 較低</span><small style="margin-top:8px">指標：遮罩區 NLL、和弦音命中率、接縫平滑度</small></div>
+<div class="b w l" style="left:1170px;top:775px;width:520px;height:240px"><h3>與參考論文的對應</h3><span><b>MuseControlLite</b>（方法主軸）</span><span>採用：凍結底模、獨立 cross-attention、RoPE、zero-init、互補遮罩、CFG</span><span>改動：音訊擴散模型 → MIDI Transformer；控制項改為和弦</span><span style="margin-top:12px"><b>Draw and Listen</b>（任務來源）</span><span>採用：用前後文補全單音旋律</span><span>改動：手繪曲線 → 和弦；1 小節 → 2 或 4 小節</span></div>
