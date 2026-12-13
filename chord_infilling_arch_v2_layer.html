@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<title>v2 虛線框內部：Transformer 第 ℓ 層</title>
+<style>
+  html, body { margin: 0; background: #fff; }
+  svg { display: block; font-family: 'Noto Sans CJK TC', sans-serif; }
+  .t  { font-size: 21px; fill: #222; text-anchor: middle; }
+  .b  { font-weight: 700; }
+  .s  { font-size: 16px; fill: #555; text-anchor: middle; }
+  .m  { font-family: 'Noto Serif', 'DejaVu Serif', serif; font-style: italic; }
+  .lbl{ font-size: 16px; fill: #3c7a2e; }
+  .lblb{ font-size: 16px; fill: #2b5797; }
+  .note { font-size: 17px; fill: #333; }
+  .frozen { fill: #dbe8f8; stroke: #5b84c4; stroke-width: 2.5; }
+  .train  { fill: #d5e8d0; stroke: #4e8f3a; stroke-width: 2.5; }
+  .plain  { fill: #f3f3f3; stroke: #888; stroke-width: 2; }
+  .group  { fill: #f6f9fd; stroke: #5b84c4; stroke-width: 1.8; stroke-dasharray: 7 5; }
+  .groupg { fill: #f5faf3; stroke: #4e8f3a; stroke-width: 1.8; stroke-dasharray: 7 5; }
+  .add    { fill: #fff6d6; stroke: #c9a227; stroke-width: 2.5; }
+  .a  { stroke: #333; stroke-width: 2.2; fill: none; marker-end: url(#ar); }
+  .ag { stroke: #4e8f3a; stroke-width: 2.4; fill: none; marker-end: url(#ag); }
+  .res{ stroke: #888; stroke-width: 2; fill: none; stroke-dasharray: 6 4; marker-end: url(#ax); }
+</style>
+<body>
+<svg width="1760" height="1120" viewBox="0 0 1760 1120">
+  <defs>
+    <marker id="ar" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#333"/></marker>
+    <marker id="ag" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#4e8f3a"/></marker>
+    <marker id="ax" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#888"/></marker>
+  </defs>
+
+  <!-- 標題與圖例 -->
+  <text x="880" y="46" class="t b" style="font-size:32px">v2 虛線框內部：Transformer 第 ℓ 層（8 層結構相同）</text>
+  <rect x="330" y="72" width="26" height="18" class="frozen"/><text x="364" y="88" class="note">凍結：底模 Ⓐ（已訓練）</text>
+  <rect x="610" y="72" width="26" height="18" class="train"/><text x="644" y="88" class="note">可訓練：和弦 adapter（⚠ 尚未實作）</text>
+  <text x="980" y="88" class="note">形狀：B = 批次、T = 256 格、|M| = 遮罩小節數（2 或 4）</text>
+
+  <!-- 殘差線 -->
+  <path d="M 205 250 L 205 135 L 1095 135 L 1095 214" class="res"/>
+  <text x="650" y="127" class="s">殘差：h<tspan dy="-8" font-size="12">ℓ−1</tspan></text>
+  <path d="M 1120 250 L 1120 160 L 1505 160 L 1505 214" class="res"/>
+  <text x="1312" y="152" class="s">殘差：h′</text>
+
+  <!-- 主幹 -->
+  <rect x="30" y="205" width="150" height="90" rx="10" class="plain"/>
+  <text x="105" y="242" class="t b m">h<tspan dy="-9" font-size="14">ℓ−1</tspan></text>
+  <text x="105" y="275" class="s">(B, 256, 384)</text>
+  <path d="M 180 250 L 222 250" class="a"/>
+
+  <rect x="225" y="215" width="95" height="70" rx="10" class="frozen"/>
+  <text x="272" y="245" class="t b">LN₁</text><text x="272" y="270" class="s">LayerNorm</text>
+  <path d="M 320 250 L 383 250" class="a"/>
+
+  <!-- Self-Attention 展開 -->
+  <rect x="345" y="180" width="700" height="190" rx="14" class="group"/>
+  <text x="365" y="203" class="lblb" style="font-weight:700">Self-Attention（雙向，6 heads × 64 維）</text>
+
+  <rect x="385" y="215" width="160" height="90" rx="10" class="frozen"/>
+  <text x="465" y="246" class="t b">W<tspan font-size="14" dy="5">q</tspan><tspan dy="-5">, W</tspan><tspan font-size="14" dy="5">k</tspan><tspan dy="-5">, W</tspan><tspan font-size="14" dy="5">v</tspan></text>
+  <text x="465" y="276" class="s">384 → 3 × 384</text>
+  <path d="M 545 250 L 578 250" class="a"/>
+
+  <rect x="580" y="215" width="110" height="90" rx="10" class="frozen"/>
+  <text x="635" y="246" class="t b">分 head</text><text x="635" y="276" class="s">6 × 64 維</text>
+  <path d="M 690 250 L 713 250" class="a"/>
+
+  <rect x="715" y="215" width="190" height="90" rx="10" class="frozen"/>
+  <text x="810" y="244" class="t b m" style="font-size:17px">softmax(QKᵀ/√64)·V</text>
+  <text x="810" y="272" class="s">256 × 256 注意力</text>
+  <text x="810" y="294" class="s">雙向：前後文都看得到</text>
+  <path d="M 905 250 L 928 250" class="a"/>
+
+  <rect x="930" y="215" width="100" height="90" rx="10" class="frozen"/>
+  <text x="980" y="246" class="t b">W<tspan font-size="14" dy="5">o</tspan></text><text x="980" y="276" class="s">合併 head</text>
+  <path d="M 1030 250 L 1073 250" class="a"/>
+
+  <!-- 加總 -->
+  <circle cx="1095" cy="250" r="22" class="add"/><text x="1095" y="259" class="t b" style="font-size:28px">+</text>
+  <path d="M 1117 250 L 1148 250" class="a"/>
+
+  <rect x="1150" y="215" width="95" height="70" rx="10" class="frozen"/>
+  <text x="1197" y="245" class="t b">LN₂</text><text x="1197" y="270" class="s">LayerNorm</text>
+  <path d="M 1245 250 L 1273 250" class="a"/>
+
+  <rect x="1275" y="205" width="200" height="90" rx="10" class="frozen"/>
+  <text x="1375" y="237" class="t b">FFN</text>
+  <text x="1375" y="263" class="s">384 → 1536 → 384</text>
+  <text x="1375" y="284" class="s">GELU</text>
+  <path d="M 1475 250 L 1483 250" class="a"/>
+
+  <circle cx="1505" cy="250" r="22" class="add"/><text x="1505" y="259" class="t b" style="font-size:28px">+</text>
+  <path d="M 1527 250 L 1573 250" class="a"/>
+
+  <rect x="1575" y="205" width="155" height="90" rx="10" class="plain"/>
+  <text x="1652" y="240" class="t b m">h<tspan dy="-9" font-size="14">ℓ</tspan></text>
+  <text x="1652" y="270" class="s">(B, 256, 384)</text>
+  <text x="1652" y="320" class="s">→ 下一層</text>
+
+  <!-- Adapter 分支 -->
+  <rect x="345" y="455" width="840" height="430" rx="14" class="groupg"/>
+  <text x="560" y="480" class="lbl" style="font-weight:700">和弦 Cross-Attention adapter（與 Self-Attention 並聯）</text>
+
+  <!-- Q 共用 -->
+  <path d="M 465 305 L 465 538" class="ag"/>
+  <text x="478" y="400" class="lbl">Q：共用凍結的 W<tspan font-size="12" dy="4">q</tspan><tspan dy="-4">（沒有新的 W′</tspan><tspan font-size="12" dy="4">q</tspan><tspan dy="-4">）</tspan></text>
+  <text x="478" y="422" class="lbl">(B, 256, 384)</text>
+
+  <rect x="385" y="540" width="250" height="100" rx="10" class="train"/>
+  <text x="510" y="570" class="t b">RoPE</text>
+  <text x="510" y="597" class="s">Q 依旋律格位置 t 旋轉</text>
+  <text x="510" y="620" class="s">K′ 依和弦格位置 s 旋轉</text>
+  <path d="M 635 590 L 718 590" class="ag"/>
+  <text x="676" y="580" class="lbl" text-anchor="middle">Q, K′</text>
+
+  <rect x="720" y="535" width="250" height="110" rx="10" class="train"/>
+  <text x="845" y="566" class="t b m" style="font-size:18px">softmax(QK′ᵀ/√64)·V′</text>
+  <text x="845" y="594" class="s">256 × 16|M| 注意力</text>
+  <text x="845" y="617" class="s">內積只看相對距離 t − s</text>
+  <text x="845" y="637" class="s">→ 偏向同一時間的和弦</text>
+  <path d="M 970 590 L 1043 590" class="ag"/>
+
+  <rect x="1045" y="540" width="120" height="100" rx="10" class="train"/>
+  <text x="1105" y="572" class="t b m">Z</text>
+  <text x="1105" y="598" class="s">384 → 384</text>
+  <text x="1105" y="620" class="s" style="fill:#3c7a2e;font-weight:700">初始化 = 0</text>
+  <path d="M 1105 540 L 1095 274" class="ag"/>
+  <text x="1112" y="430" class="lbl">Z · CA 加回主幹</text>
+
+  <!-- K' V' -->
+  <rect x="385" y="745" width="250" height="110" rx="10" class="train"/>
+  <text x="510" y="777" class="t b">W′<tspan font-size="14" dy="5">k</tspan><tspan dy="-5">, W′</tspan><tspan font-size="14" dy="5">v</tspan></text>
+  <text x="510" y="805" class="s">384 → 2 × 384</text>
+  <text x="510" y="828" class="s">初始化 = 複製 W<tspan font-size="12" dy="4">k</tspan><tspan dy="-4">, W</tspan><tspan font-size="12" dy="4">v</tspan></text>
+  <path d="M 510 745 L 510 642" class="ag"/>
+  <text x="522" y="700" class="lbl">K′</text>
+  <path d="M 635 800 L 845 800 L 845 647" class="ag"/>
+  <text x="740" y="790" class="lbl" text-anchor="middle">V′（不轉 RoPE）</text>
+
+  <!-- 和弦輸入 -->
+  <rect x="30" y="745" width="300" height="130" rx="10" class="train"/>
+  <text x="180" y="777" class="t b">和弦嵌入 c<tspan font-size="14" dy="5">M</tspan></text>
+  <text x="180" y="805" class="s m">W<tspan font-size="12" dy="4">c</tspan><tspan dy="-4"> e(φ(c</tspan><tspan font-size="12" dy="4">k</tspan><tspan dy="-4">))，只含遮罩小節</tspan></text>
+  <text x="180" y="830" class="s">每小節廣播 16 格</text>
+  <text x="180" y="855" class="s">(B, 16·|M|, 384)＋padding mask</text>
+  <path d="M 330 800 L 383 800" class="ag"/>
+
+  <!-- 說明框 -->
+  <rect x="1215" y="455" width="515" height="430" rx="14" class="plain" style="fill:#fafafa"/>
+  <text x="1235" y="490" class="note" style="font-weight:700;font-size:19px">四個重點</text>
+  <text x="1235" y="526" class="note" style="font-weight:700">① 並聯，所以 Z = 0 時完全等於 Ⓐ</text>
+  <text x="1235" y="551" class="note">兩個分支吃同一個 LN₁ 輸出、共用 W<tspan font-size="12" dy="4">q</tspan><tspan dy="-4">。</tspan></text>
+  <text x="1235" y="575" class="note">關掉 adapter 就是無條件模型，可直接做 CFG。</text>
+  <text x="1235" y="613" class="note" style="font-weight:700">② 兩種位置資訊分工</text>
+  <text x="1235" y="638" class="note">主幹：正弦絕對位置，只在輸入加一次。</text>
+  <text x="1235" y="662" class="note">adapter：RoPE，只用在 Q 和 K′，負責對齊時間。</text>
+  <text x="1235" y="700" class="note" style="font-weight:700">③ K′、V′ 只來自遮罩小節</text>
+  <text x="1235" y="725" class="note">|M| 不同時補齊，再用 padding mask 擋掉。</text>
+  <text x="1235" y="763" class="note" style="font-weight:700">④ 參數量（每層）</text>
+  <text x="1235" y="788" class="note">凍結 1.77M：注意力 0.59M＋FFN 1.18M</text>
+  <text x="1235" y="812" class="note">adapter 0.44M：W′<tspan font-size="12" dy="4">k</tspan><tspan dy="-4">、W′</tspan><tspan font-size="12" dy="4">v</tspan><tspan dy="-4">、Z 各 384 × 384</tspan></text>
+  <text x="1235" y="836" class="note">8 層＋和弦嵌入 ≈ 3.6M（底模約 14.3M）</text>
+
+  <!-- 公式 -->
+  <rect x="30" y="920" width="1700" height="170" rx="14" class="plain" style="fill:#fff"/>
+  <text x="880" y="958" class="t b">每一層的計算</text>
+  <text x="880" y="1003" class="t m" style="font-size:24px">u = LN₁(h<tspan dy="-9" font-size="14">ℓ−1</tspan><tspan dy="9">),   Q = RoPE(u W</tspan><tspan font-size="14" dy="5">q</tspan><tspan dy="-5">),   K′ = RoPE(c</tspan><tspan font-size="14" dy="5">M</tspan><tspan dy="-5"> W′</tspan><tspan font-size="14" dy="5">k</tspan><tspan dy="-5">),   V′ = c</tspan><tspan font-size="14" dy="5">M</tspan><tspan dy="-5"> W′</tspan><tspan font-size="14" dy="5">v</tspan></text>
+  <text x="880" y="1046" class="t m" style="font-size:24px">h′ = h<tspan dy="-9" font-size="14">ℓ−1</tspan><tspan dy="9"> + SelfAttn(u) + </tspan><tspan style="fill:#3c7a2e;font-weight:700">Z · softmax(QK′ᵀ/√64) V′</tspan></text>
+  <text x="880" y="1080" class="t m" style="font-size:24px">h<tspan dy="-9" font-size="14">ℓ</tspan><tspan dy="9"> = h′ + FFN(LN₂(h′))</tspan></text>
+</svg>
+</body>
+</html>

@@ -2,6 +2,7 @@
 
     python src/generate.py runs/none_s0                                   # 單一模型
     python src/generate.py runs/none_s0 runs/abs_s0 runs/rel_s0 --n 5     # 並排比較
+    python src/generate.py runs/none_s0 runs/v2_abs_s0 --guidance 2       # v2：CFG，λ 越大越貼和弦
 
 隨機抽 n 個片段，用瀏覽器打開 runs/listen/index.html 即可播放。
 伴奏是依 POP909 和弦標註彈的柱式和弦，每個版本都一樣，只有遮罩區的旋律不同。
@@ -20,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dataloader.POPloader import (DATA_ROOT, HOLD, QUALITIES, REST, STEPS_PER_BAR,
                                   STEPS_PER_BEAT, POP909Infilling)
+from Models.adapter import ChordAdapterModel
 from src.validate import CHORD_TONES, NAMES, load_model
 
 SR = 22050
@@ -27,13 +29,17 @@ CHORD_BASE = 48     # 伴奏和弦根音放在 C3 起的八度
 
 
 @torch.no_grad()
-def infill(model, x, mask, chord, temperature, seed):
-    """由左到右逐格抽樣遮罩區。已生成的音會成為後面的上下文，所以比一次抽完連貫。"""
+def infill(model, x, mask, chord, temperature, seed, guidance=1.0):
+    """由左到右逐格抽樣遮罩區。已生成的音會成為後面的上下文，所以比一次抽完連貫。
+
+    guidance 只對 v2 adapter 有效：logits = ℓ_Ⓐ + λ (ℓ_和弦 − ℓ_Ⓐ)。
+    """
     model.eval()
+    kw = {"guidance": guidance} if isinstance(model, ChordAdapterModel) else {}
     gen = torch.Generator().manual_seed(seed)
     seq = x.clone()
     for t in mask.nonzero().flatten().tolist():
-        logits = model(seq[None], mask[None], chord[None])[0, t] / temperature
+        logits = model(seq[None], mask[None], chord[None], **kw)[0, t] / temperature
         if seq[t - 1] == REST:      # 休止之後不能接延音
             logits[HOLD] = -torch.inf
         seq[t] = torch.multinomial(logits.softmax(-1), 1, generator=gen)
@@ -122,6 +128,7 @@ def main():
     p.add_argument("--temperature", type=float, default=0.8, help="越低越保守")
     p.add_argument("--context", type=int, default=4, help="遮罩前後各播幾個小節")
     p.add_argument("--bpm", type=float, default=90)
+    p.add_argument("--guidance", type=float, default=1.0, help="v2 的 CFG λ；1 = 不加強，>1 更貼和弦")
     p.add_argument("--no-chords", action="store_true", help="只要旋律，不要伴奏")
     p.add_argument("--data-root", type=Path, default=DATA_ROOT)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "listen")
@@ -142,7 +149,7 @@ def main():
         item = ds[i]
         x, target, mask, chord = (item[k] for k in ("x", "target", "mask", "chord"))
         versions = [("原曲", "original", target), ("挖空（輸入）", "masked", target.masked_fill(mask, REST))]
-        versions += [(f"補全 {NAMES[c]}", c, infill(net, x, mask, chord, args.temperature, args.seed))
+        versions += [(f"補全 {NAMES[c]}", c, infill(net, x, mask, chord, args.temperature, args.seed, args.guidance))
                      for c, net in models.items()]
 
         lo, hi = max(0, a - args.context), min(ds.n_bars, a + m + args.context)

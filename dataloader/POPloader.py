@@ -19,7 +19,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-DATA_ROOT = Path("/media/allenx570/資料磁碟/linux_data/POP909-Dataset/POP909")
+DATA_ROOT = Path("/home/allenx570/linux_data/POP909-Dataset/POP909")
 CACHE_DIR = Path.home() / ".cache" / "pop909_infilling"
 CACHE_VERSION = 1  # 改動解析邏輯時 +1，舊快取就會失效
 
@@ -82,7 +82,7 @@ def key_signature(chord):
 # ---------------------------------------------------------------- 解析 MIDI
 
 def read_notes(path, track_name):
-    """回傳 [(onset 秒, offset 秒, pitch)]，會處理 tempo 變化。"""
+    """回傳 [(onset 秒, offset 秒, pitch)]，會處理 tempo 變化。track_name=None 時讀所有音軌。"""
     mid = mido.MidiFile(path)
     tempi, notes = [], []
     for track in mid.tracks:
@@ -91,7 +91,7 @@ def read_notes(path, track_name):
             tick += msg.time
             if msg.type == "set_tempo":
                 tempi.append((tick, msg.tempo))
-            elif track.name != track_name:
+            elif track_name is not None and track.name != track_name:
                 continue
             elif msg.type == "note_on" and msg.velocity > 0:
                 active.setdefault(msg.note, []).append(tick)

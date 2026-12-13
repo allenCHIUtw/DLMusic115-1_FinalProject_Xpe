@@ -24,3 +24,6 @@ runs/
 .idea/
 .DS_Store
 .~lock.*#
+
+# 同學的 demo：內含 MUSDB18 音檔，不可公開上傳
+demo.html

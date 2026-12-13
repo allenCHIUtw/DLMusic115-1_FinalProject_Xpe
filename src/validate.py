@@ -1,9 +1,11 @@
-"""驗證流程圖中的三個假設，需要 Ⓐ/Ⓑ/Ⓒ 三個 checkpoint。
+"""驗證流程圖中的三個假設，需要 Ⓐ/Ⓑ/Ⓒ 三個 checkpoint，Ⓓ 可選。
 
-    python src/validate.py runs/none_s0 runs/abs_s0 runs/rel_s0                 # H1、H3
+    python src/validate.py runs/none_s0 runs/abs_s0 runs/rel_s0                 # v1：H1、H3
+    python src/validate.py runs/none_s0 runs/v2_{abs,rel,shuffle}_s0             # v2：Ⓐ 就是凍結的底模
     python src/validate.py runs/{none,abs,rel}_s0_hold2-6-11                    # 加上 H2
 
 H1  ΔNLL = NLL_A − NLL_B/C > 0                  和弦有幫助
+    ΔNLL = NLL_D − NLL_B/C > 0                  有用的是和弦內容，不只是多出來的參數（需要 Ⓓ）
 H2  Δ = NLL(留出的調) − NLL(看過的調)，Ⓒ < Ⓑ     相對編碼較能泛化到新調
 H3  前後文不同調的視窗上，比較接縫 NLL、和弦音命中率、接縫跳進
 
@@ -23,9 +25,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dataloader.POPloader import (DATA_ROOT, HOLD, QUALITIES, STEPS_PER_BAR,
                                   STEPS_PER_BEAT, make_loader)
-from Models.simple_transformer import SimpleTransformer, infilling_loss
+from Models.adapter import load_model
+from Models.simple_transformer import infilling_loss
 
-NAMES = {"none": "A none", "abs": "B abs", "rel": "C rel"}
+NAMES = {"none": "A none", "abs": "B abs", "rel": "C rel", "shuffle": "D shuffle"}
 CHORD_TONES = {
     "maj": (0, 4, 7), "min": (0, 3, 7), "dim": (0, 3, 6), "aug": (0, 4, 8),
     "sus2": (0, 2, 7), "sus4": (0, 5, 7), "7": (0, 4, 7, 10), "maj7": (0, 4, 7, 11),
@@ -153,17 +156,9 @@ def show(label, d):
 
 # ---------------------------------------------------------------- 主程式
 
-def load_model(path, device):
-    path = path / "best.pt" if path.is_dir() else path
-    ck = torch.load(path, map_location=device, weights_only=True)
-    model = SimpleTransformer(**ck["model_args"]).to(device)
-    model.load_state_dict(ck["model"])
-    return model, ck
-
-
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("checkpoints", type=Path, nargs=3, help="none、abs、rel 三個 run 資料夾或 .pt，順序不拘")
+    p.add_argument("checkpoints", type=Path, nargs="+", help="none、abs、rel（可再加 shuffle）的 run 資料夾或 .pt，順序不拘")
     p.add_argument("--split", choices=["val", "test"], default="val")
     p.add_argument("--batch-size", type=int, default=64)
     p.add_argument("--workers", type=int, default=4)
@@ -172,17 +167,27 @@ def main():
     args = p.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    models, holdouts = {}, set()
+    models, holdouts, kinds, bases = {}, set(), {}, set()
     for path in args.checkpoints:
         model, ck = load_model(path, device)
-        models[ck["model_args"]["cond"]] = model
+        cond = ck["model_args"]["cond"]
+        if cond in models:
+            sys.exit(f"{cond} 給了兩次")
+        models[cond] = model
         holdouts.add(tuple(ck["holdout_keys"]))
-    if set(models) != set(NAMES):
-        sys.exit(f"需要 none、abs、rel 各一個，收到的是 {sorted(models)}")
+        kinds[cond] = "v2" if ck["model_args"].get("adapter") else "v1"
+        if ck["model_args"].get("adapter"):
+            bases.add(ck["model_args"]["base"])
+    if not {"none", "abs", "rel"} <= set(models):
+        sys.exit(f"需要 none、abs、rel 各一個（shuffle 可選），收到的是 {sorted(models)}")
+    if len(set(v for c, v in kinds.items() if c != "none")) > 1:
+        print("⚠️ 同時混用 v1 和 v2 的模型，比較時請注意兩者架構不同")
+    if len(bases) > 1:
+        print(f"⚠️ v2 adapter 用了不同的底模：{sorted(bases)}")
     if len(holdouts) > 1:
         sys.exit(f"三個模型的 --holdout-keys 必須相同，收到的是 {sorted(holdouts)}")
     holdout = list(holdouts.pop())
-    conds = list(NAMES)
+    conds = [c for c in NAMES if c in models]
     report = {"split": args.split, "holdout_keys": holdout}
 
     def run(title, **kw):
@@ -216,6 +221,10 @@ def main():
         report["H1"] = {f"A-{c}": show(f"dNLL = A - {NAMES[c]}（>0 支持 H1）",
                                        diff_ci(res["none"]["nll"], songs, res[c]["nll"], songs))
                         for c in ("abs", "rel")}
+        if "shuffle" in models:
+            for c in ("abs", "rel"):
+                report["H1"][f"D-{c}"] = show(f"dNLL = D - {NAMES[c]}（>0：和弦內容有用）",
+                                              diff_ci(res["shuffle"]["nll"], songs, res[c]["nll"], songs))
 
     if holdout:
         unseen = run(f"H2 留出的調 {holdout}", keys="unseen")
