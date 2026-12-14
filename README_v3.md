@@ -106,9 +106,11 @@
 ```bash
 python src/demo_v3.py runs/v3_rel_lam0.5_s0_thfit --fit runs/hum_fit_v3/fit.json --n 4   # --seed 換片段
 ```
-→ `runs/demo_v3/index.html`。每個片段：① 原曲 ② 切除後（中段靜音）③ 五種補全（條件：和弦＋哼唱）：
+→ `runs/demo_v3/index.html`（完整版）；展示用精簡版：`runs/demo_v3/showcase.html`（選歌曲 → 原曲 → 切除 → 選哼唱風格比較補回結果，音檔與它放在同一資料夾）。每個片段：① 原曲 ② 切除後（中段靜音）③ 五種補全（條件：和弦＋哼唱）：
 乾淨哼唱 σ=0、一般哼唱 σ*=1.15、走音哼唱 σ=2.5、真人哼唱（HumTrans TEST，不同曲）、不哼（只給和弦）。
 每種哼唱也附哼唱本身（擬哼唱以合成音播放，真人哼唱附原始錄音）。目前產生的是 test 歌曲 723、223、849、050。
+
+分享用單一檔案：`python src/pack_demo_v3.py` → `runs/demo_v3/Hum-to-Inpaint_demo.html`（音檔內嵌，只傳這一個檔即可）。
 
 ## 交接給下一位（2026-12-14 狀態）
 
