@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v3_AH 與 v3 訓練流程</title>
+<meta name="claude:search" content="Side-by-side comparison of the training pipeline of two versions of a humming-conditioned music infilling model, v3 and v3_AH. Each stage of one training step is shown in two aligned columns with the changed stages highlighted, followed by the three main differences, what stays the same, and how to compare the runs. Reads like a short technical note.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@600&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5b5d68,#a3a5b6);--acc:light-dark(#1d2bd8,#8e98ff);--zone:light-dark(#f1f2f6,#171a2a);--line:light-dark(#dcdde4,#2a2e45);--new:light-dark(#e6e8ff,#232a66);--hum:light-dark(#6a2bb8,#c79bff);--aug:light-dark(#0a7d6a,#5fd6bf)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+.zone{background:var(--zone)}
+h1,h2{font-family:Spectral,"Noto Sans TC",serif;font-weight:600;line-height:1.1;margin:0 0 .5em}
+h1{font-size:clamp(30px,4.4vw,48px)}
+h2{font-size:clamp(24px,2.8vw,32px)}
+p{max-width:72ch}
+.lead{font-size:18px;max-width:64ch}
+.mute{color:var(--mute)}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.88em;overflow-wrap:anywhere}
+pre{overflow-x:auto;background:var(--zone);padding:14px 16px;border-radius:6px;font-size:14px;line-height:1.5;margin:0}
+.key{display:flex;flex-wrap:wrap;gap:8px 18px;font-size:14px;margin:14px 0 0}
+.key span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px;background:var(--c)}
+/* flow */
+.flow{margin-top:18px;display:grid;gap:8px}
+.row{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1fr);gap:8px}
+.row>div{padding:10px 14px;border-radius:6px;background:var(--zone);font-size:15px}
+.row .st{background:none;font-weight:600;padding-left:0}
+.row .st small{display:block;font-weight:400;color:var(--mute);font-size:13px}
+.row .d{background:var(--new);border-left:4px solid var(--c,var(--acc))}
+.row.hd>div{background:none;font:600 18px Spectral,"Noto Sans TC",serif;padding-block:0}
+.tag{display:inline-block;font-size:13px;font-weight:600;color:var(--c);margin-bottom:2px}
+@media(max-width:760px){.row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.row .st{grid-column:1/-1;padding-bottom:0}.row.hd .st{display:none}}
+/* diffs */
+.diffs{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:28px;margin-top:10px}
+.diffs h3{font-size:19px;margin:.2em 0 .4em;line-height:1.3}
+.num{font:600 44px Spectral,serif;color:var(--c);line-height:1}
+.diffs p{margin:.4em 0}
+/* loss */
+.loss{font:15px "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:14px 16px;overflow-x:auto;white-space:nowrap;margin:10px 0}
+.loss b{color:var(--hum)}
+.loss i{font-style:normal;color:var(--mute)}
+/* compute bar */
+.bars{display:grid;gap:6px;max-width:560px;margin:10px 0}
+.bar{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.bar div{display:flex;height:22px;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%}
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px 6px;text-align:left;vertical-align:top}
+table.t th{font-size:14px;color:var(--mute)}
+.scroll{overflow-x:auto}
+ul{padding-left:1.2em}li{margin:.25em 0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band">
+<div class="in">
+<h1>v3 的模型沒聽過真人哼唱，v3_AH 每一步都聽到</h1>
+<p class="lead">模型架構（雙向 Transformer，10.8M 參數）、遮罩方式、風格 loss、超參數都沒變。v3_AH 改的是「每一步餵給模型什麼資料、對什麼算 loss」：POP909 的擬哼唱有一半換成真實誤差，每一步多一批真人哼唱，POP909 視窗先做 MIDI 增強。</p>
+<div class="key">
+<span style="--c:var(--hum)">真人哼唱進入訓練（v3_h：A、C）</span>
+<span style="--c:var(--aug)">MIDI 增強（v3_AH）</span>
+<span style="--c:var(--zone)">和 v3 相同</span>
+</div>
+
+<div class="flow" id="flow"></div>
+<p class="mute" style="font-size:14px;margin-top:10px">每一列是一個訓練步驟的一個環節，左右對齊比較。</p>
+</div>
+</section>
+
+<section class="band zone">
+<div class="in">
+<h2>三個最大的差異</h2>
+<div class="diffs">
+<div style="--c:var(--hum)">
+<div class="num">1</div>
+<h3>POP909 的哼唱有一半是真實誤差（A）</h3>
+<p>v3 的哼唱全部由 g(mel; θ_g, σ) 產生：14 個參數的人工退化模型，HumTrans 只用來擬合這 14 個數。</p>
+<p>v3_AH 以機率 0.5 改用「誤差移植」：從 HumTrans TRAIN 的誤差庫（12,980 段錄音、347,916 個音）取同一段錄音裡連續幾個音的真實偏差、起音和換氣，貼到 POP909 的旋律上。目標仍是 POP909 的完整四軌，所以伴奏照樣學得到。</p>
+</div>
+<div style="--c:var(--hum)">
+<div class="num">2</div>
+<h3>每一步多一批真人哼唱，多一項 loss（C）</h3>
+<p>每一步除了 64 個 POP909 視窗，再取 32 個 HumTrans 視窗（8 小節、遮 2 或 4 小節）。輸入是前後文旋律加上<b>真人哼唱錄音</b>的特徵；HumTrans 沒有伴奏，所以伴奏 stream 全是 MASK、和弦關掉，只對旋律算 CE。</p>
+<div class="loss">L = L<sub>CE</sub><sup>POP</sup> + λ(τ)·L<sub>style</sub> <b>+ μ·L<sub>real</sub></b> <i>μ = 0.5</i></div>
+<p>這是兩者 loss 唯一的差別。和弦與伴奏只從 POP909 學；真人哼唱 → 旋律這條路則直接用真實資料訓練。</p>
+</div>
+<div style="--c:var(--aug)">
+<div class="num">3</div>
+<h3>POP909 視窗先做 MIDI 增強</h3>
+<p>取出視窗後先整體移調 k ∈ −5…+6、力度乘上 s ~ U(0.8, 1.2)，和弦根音、主音同步移調，再遮罩、造哼唱。只用在 POP909 訓練批次；HumTrans 和所有驗證、測試資料都不增強。</p>
+<p>用 <code>--chord rel</code> 時，和弦輸入對移調不變，增強主要影響旋律與伴奏的音高分布；用 <code>--chord abs</code> 時，模型才會看到更多和弦根音的組合。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>驗證多看兩項，但選模型的準則不變</h2>
+<div class="scroll">
+<table class="t stack">
+<thead><tr><th>每個 epoch 的驗證</th><th>v3</th><th>v3_AH</th><th>用途</th></tr></thead>
+<tbody>
+<tr><td>POP909 val，g 哼唱 σ = 1</td><td>有</td><td>有，設定完全相同</td><td>選 best.pt（早停 patience 10）</td></tr>
+<tr><td>POP909 val，誤差移植哼唱</td><td>無</td><td>有</td><td>只記錄</td></tr>
+<tr><td>HumTrans VALID 真人哼唱</td><td>無</td><td>旋律 NLL：有／無哼唱，差值 ΔNLL<sub>mel</sub><sup>real</sup></td><td>只記錄：真人哼唱帶來多少旋律資訊</td></tr>
+</tbody>
+</table>
+</div>
+<p>best.pt 和 v3 用同一個準則挑，所以兩者的 POP909 測試結果可以直接比。HumTrans TEST（769 段）從頭到尾不進訓練也不進驗證，只留給最後的真人哼唱測試。</p>
+
+<h2 style="margin-top:1.4em">每一步的計算量</h2>
+<div class="bars">
+<div class="bar"><span>v3</span><div><i style="width:66.7%;background:var(--mute)"></i></div></div>
+<div class="bar"><span>v3_AH</span><div><i style="width:66.7%;background:var(--mute)"></i><i style="width:33.3%;background:var(--hum)"></i></div></div>
+</div>
+<p class="mute">每步的樣本數：64 → 64 + 32（HumTrans 視窗是 8 小節，比 POP909 的 16 小節短，實際時間增加會少於這個比例，這是估計）。一個 epoch 仍以 POP909 訓練集走完一輪為準，HumTrans 批次循環取用。</p>
+</div>
+</section>
+
+<section class="band zone">
+<div class="in">
+<h2>沒有變的部分</h2>
+<ul>
+<li>模型：雙向 Transformer 8 層、dim 256、8 heads、gated cross-attention 接哼唱；輸出四個 stream 各一個 softmax。checkpoint 格式相同，validate_v3.py、real_hum_v3.py 可直接用。</li>
+<li>POP909 的取樣：16 小節視窗、遮 2 或 4 小節、σ ~ U(0, 2)、和弦／哼唱各 0.15 機率被關掉。</li>
+<li>風格 loss 與 λ 排程：前 15% 為 0，40% 時升到 0.5。</li>
+<li>超參數：AdamW lr 3e-4、warmup 500、cosine、batch 64、最多 80 epoch。</li>
+<li>θ_g 仍是 v3 在 HumTrans TRAIN 上擬合的那組（runs/hum_fit_v3/fit.json），用在另一半 g 哼唱。</li>
+<li>還沒解決的限制也一樣：HumTrans 的格點時間用了標註對齊；訓練時遮罩區整段是 MASK、生成時由左到右填。</li>
+</ul>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<h2>要怎麼比，才知道差異來自哪裡</h2>
+<p>v3 和 v3_AH 同時改了三件事，只比這兩個，分不出效果來自哪一個。圖 (D) 的對照組就是為了拆開它們：</p>
+<div class="scroll">
+<table class="t stack">
+<thead><tr><th>組別</th><th>A 誤差移植</th><th>C 真人樣本</th><th>MIDI 增強</th><th>指令差異</th></tr></thead>
+<tbody>
+<tr><td>① v3</td><td>–</td><td>–</td><td>–</td><td>已訓練：runs/v3_rel_lam0.5_s0_thfit</td></tr>
+<tr><td>② 只有 A</td><td>✓</td><td>–</td><td>–</td><td><code>--real-w 0</code></td></tr>
+<tr><td>③ 只有 C</td><td>–</td><td>✓</td><td>–</td><td><code>--bank-p 0</code></td></tr>
+<tr><td>④ v3_h</td><td>✓</td><td>✓</td><td>–</td><td>（預設）</td></tr>
+<tr><td>⑤ v3_AH</td><td>✓</td><td>✓</td><td>✓</td><td><code>--aug</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>①→④ 看真人哼唱進訓練的效果，②③ 拆出 A、C 各自的貢獻，④→⑤ 看增強。主要指標是 HumTrans TEST 的 hum_acc（v3 為 0.304，不給哼唱時 0.151）。目前每組只有一個 seed，要下結論至少補到 3 個。</p>
+<pre>T=runs/hum_fit_v3/fit.json
+python src/train_v35.py --chord rel --theta $T --aug     # ⑤ v3_AH
+python src/train_v35.py --chord rel --theta $T           # ④ v3_h</pre>
+</div>
+</section>
+
+<script>
+{
+const H='var(--hum)',A='var(--aug)';
+const rows=[
+['訓練前準備','只做一次',
+ 'HumTrans TRAIN 只用來擬合 g 的 14 個參數 θ_g；之後不再用到',null,
+ '同一組 θ_g；另外把 HumTrans TRAIN 13,080 段錄音轉成音高軌（pYIN）與 16 分格點，建誤差庫；再建 POP909 的 12 種移調快取',H],
+['取 POP909 視窗','每步 64 個',
+ '16 小節，隨機遮 2 或 4 小節',null,
+ '同；但先移調 k ∈ −5…+6、力度 × U(0.8, 1.2)，和弦同步移調',A],
+['產生哼唱','只在遮罩區',
+ 'g(mel; θ_g, σ)，σ ~ U(0, 2)',null,
+ '50%：真實誤差移植；50%：g(mel; θ_g, σ)',H],
+['HumTrans 批次','每步 32 個',
+ '無',null,
+ '8 小節真人哼唱視窗，遮 2 或 4 小節旋律；伴奏全 MASK、和弦關、哼唱一定開',H],
+['前向與條件','',
+ '和弦、哼唱各以 0.15 機率關掉',null,
+ 'POP909 批次相同；HumTrans 批次只開哼唱',null],
+['loss','',
+ 'CE + λ(τ)·style',null,
+ 'CE + λ(τ)·style + 0.5 · 真人旋律 CE',H],
+['選模型','每 epoch',
+ 'POP909 val CE（σ = 1）',null,
+ '同一個準則；另記錄移植哼唱 val 與 HumTrans VALID',null],
+];
+document.getElementById('flow').innerHTML=
+ '<div class="row hd"><div class="st"></div><div>v3</div><div>v3_AH</div></div>'+
+ rows.map(([s,n,a,_,b,c])=>`<div class="row"><div class="st">${s}${n?`<small>${n}</small>`:''}</div><div>${a}</div><div${c?` class="d" style="--c:${c}"`:''}>${c?`<span class="tag">${c===H?'真人哼唱':'MIDI 增強'}</span><br>`:''}${b}</div></div>`).join('');
+}
+</script>
+</body>
+</html>

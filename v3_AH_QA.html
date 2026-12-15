@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>v3_AH 七個問題</title>
+<meta name="claude:search" content="Plain-language answers to seven questions about how a humming-conditioned music infilling model is trained: the hand-made humming simulator and how its parameters are fitted, the error bank and transposition cache, condition dropout, why a loss on real humming is added, how humming recordings are cut into bars, and how humming is encoded. Opens with a pipeline map numbered by question, then one section per answer with small examples. Reads like an FAQ.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Spectral:wght@600&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5b5d68,#a3a5b6);--acc:light-dark(#1d2bd8,#8e98ff);--zone:light-dark(#f1f2f6,#171a2a);--line:light-dark(#dcdde4,#2a2e45);--hum:light-dark(#6a2bb8,#c79bff);--warn:light-dark(#b3261e,#ff8a80);--soft:light-dark(#e6e8ff,#232a66)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.75 Inter,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,52px);padding-inline:max(5vw,16px)}
+.in{max-width:1100px;margin:0 auto}
+.zone{background:var(--zone)}
+h1,h2{font-family:Spectral,"Noto Sans TC",serif;font-weight:600;line-height:1.15;margin:0 0 .5em}
+h1{font-size:clamp(30px,4.2vw,46px)}
+h2{font-size:clamp(22px,2.6vw,30px)}
+h2 .q{color:var(--acc);margin-right:.35em}
+h3{font-size:17px;margin:1.3em 0 .3em}
+p{max-width:70ch;margin:.5em 0}
+.lead{font-size:18px;max-width:62ch}
+.ans{font-size:18px;font-weight:600;border-left:4px solid var(--acc);padding:4px 0 4px 14px;max-width:66ch;margin:.6em 0 1em}
+.mute{color:var(--mute)}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.86em;overflow-wrap:anywhere}
+.note{background:var(--soft);border-radius:6px;padding:12px 16px;margin:14px 0;max-width:72ch}
+.warn{border-left:4px solid var(--warn);background:var(--zone);padding:12px 16px;border-radius:0 6px 6px 0;margin:14px 0;max-width:72ch}
+.band.zone .warn{background:var(--bg)}
+nav.scroll{display:flex;gap:16px;white-space:nowrap;overflow-x:auto;padding-top:8px;font-size:15px}
+nav a{color:var(--acc);text-decoration:none;flex:none}
+/* map */
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:22px;counter-reset:none}
+.map>div{background:var(--zone);border-radius:8px;padding:12px 14px;font-size:14.5px;line-height:1.5;position:relative}
+.map>div.h{background:var(--soft)}
+.map b{display:block;font-size:15.5px;margin-bottom:4px}
+.map .qs{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.map .qs a{font:600 13px Inter;background:var(--acc);color:#fff;border-radius:99px;padding:2px 9px;text-decoration:none}
+/* tables */
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}
+table.t th,table.t td{border-bottom:1px solid var(--line);padding:8px 8px;text-align:left;vertical-align:top}
+table.t th{font-size:14px;color:var(--mute);font-weight:600}
+/* step list */
+ol.s{padding-left:1.3em;max-width:72ch}
+ol.s li{margin:.45em 0}
+/* two-col */
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:16px;margin:12px 0}
+.two>div{background:var(--zone);border-radius:8px;padding:14px 16px}
+.band.zone .two>div{background:var(--bg)}
+.two h4{margin:0 0 .3em;font-size:16px}
+.two p{font-size:15px}
+/* switch grid */
+.sw{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;max-width:560px;margin:12px 0}
+.sw div{border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:14.5px;line-height:1.5}
+.sw b{display:block}
+.sw .pct{font:600 20px "JetBrains Mono",monospace;color:var(--acc)}
+/* steps for batch */
+.batch{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0}
+.batch div{border-radius:8px;padding:14px 16px;background:var(--zone)}
+.batch div.h{background:var(--soft)}
+.batch b{display:block;font-size:16px}
+.plus{font:600 15px "JetBrains Mono",monospace;margin:10px 0;padding:12px 16px;background:var(--zone);border-radius:6px;overflow-x:auto;white-space:nowrap}
+/* hum example */
+.hx{border-collapse:collapse;font:13px "JetBrains Mono",monospace;min-width:560px}
+.hx th,.hx td{border:1px solid var(--line);padding:5px 6px;text-align:center}
+.hx th{font:600 13px Inter,"Noto Sans TC",sans-serif;text-align:left;background:var(--zone)}
+ul{padding-left:1.2em;max-width:72ch}li{margin:.3em 0}
+</style>
+</head>
+<body>
+
+<section class="band">
+<div class="in">
+<h1>v3_AH 的七個問題</h1>
+<p class="lead">先看整體流程，每一格標了它對應哪一題。淡藍底是「真人哼唱」相關的部分，也就是 v3_AH 比 v3 多出來的地方。</p>
+<div class="map">
+<div><b>POP909 歌曲</b>有完整的旋律、伴奏、和弦標註，但沒有人哼過<div class="qs"><a href="#q2">Q2</a></div></div>
+<div><b>假哼唱</b>沒有真人錄音，只好用程式「假裝」有人哼了這段旋律<div class="qs"><a href="#q1">Q1</a><a href="#q2">Q2</a></div></div>
+<div class="h"><b>HumTrans 真人哼唱</b>真人的 wav 錄音，加上他們被要求哼的原曲 MIDI<div class="qs"><a href="#q6">Q6</a></div></div>
+<div><b>哼唱編碼</b>把哼唱（真的或假的）變成模型看得懂的向量<div class="qs"><a href="#q7">Q7</a></div></div>
+<div><b>模型</b>看前後文 + 哼唱 + 和弦，補出被挖掉的小節；訓練時會隨機遮住和弦或哼唱<div class="qs"><a href="#q3">Q3</a></div></div>
+<div class="h"><b>loss</b>POP909 的四軌 CE，加上真人哼唱的旋律 CE<div class="qs"><a href="#q4">Q4</a><a href="#q5">Q5</a></div></div>
+</div>
+<nav class="scroll"><a href="#q1">1 θ_g</a><a href="#q2">2 誤差庫與移調快取</a><a href="#q3">3 關掉和弦／哼唱</a><a href="#q4">4 為什麼要真人旋律 CE</a><a href="#q5">5 POP909 怎麼算</a><a href="#q6">6 HumTrans 怎麼切</a><a href="#q7">7 哼唱編碼</a></nav>
+</div>
+</section>
+
+<section class="band zone" id="q1">
+<div class="in">
+<h2><span class="q">Q1</span>g 的 14 個參數 θ_g 是什麼？怎麼擬合？怎麼套用到其他音檔？</h2>
+<p class="ans">g 是一個「假哼唱產生器」：給它一段正確的旋律，它故意加上人類常犯的錯，輸出一段像是有人哼出來的音高曲線。θ_g 就是「每種錯犯多少」的 14 個旋鈕。</p>
+
+<h3>為什麼需要它</h3>
+<p>模型要學「聽哼唱 → 補旋律」，但 POP909 的 909 首歌都沒有人哼過。所以訓練時，我們拿 POP909 被挖掉那段的正確旋律，丟進 g 造出假哼唱，當作模型的輸入。</p>
+
+<h3>14 個旋鈕</h3>
+<div class="scroll">
+<table class="t">
+<thead><tr><th>類別</th><th>旋鈕（擬合出的值）</th><th>白話</th></tr></thead>
+<tbody>
+<tr><td>音高</td><td>transpose 6、tune 0.21、compress 0.017、octave 0.003、note 0.021、drift 0.16、drift_steps 32、within 0.21</td><td>整首唱高唱低、大跳唱不到位、偶爾差一個八度、每個音都有點偏、越唱越飄、長音會抖</td></tr>
+<tr><td>節奏</td><td>jitter 0.004、drop 0.08、split 0.60</td><td>起音早一點或晚一點、漏掉一個音、一個音唱成兩個</td></tr>
+<tr><td>錄音偵測</td><td>unvoiced 0.11、gap 0.09、onset_miss 0.1</td><td>音高偵測失敗、音尾換氣、兩個音連在一起沒偵測到斷點</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>怎麼擬合（用 HumTrans TRAIN 的 300 段錄音）</h3>
+<ol class="s">
+<li>每段錄音用 pYIN（一種音高偵測演算法）抽出每 10 毫秒的音高。</li>
+<li>把錄音和它對應的 MIDI 對齊，算出「真人哼的」和「MIDI 寫的」差多少。</li>
+<li>tune、compress、drift 三個可以直接從這些差值算出來。</li>
+<li>其他 8 個用「試到像為止」：先猜一組旋鈕，用 g 在同一批 MIDI 上造假哼唱，算出 9 種統計（平均音高誤差、漏音率、多音率……），和真人的同一組統計比較；一次調一個旋鈕，直到兩邊最接近。</li>
+<li>transpose、onset_miss、drift_steps 三個沒有擬合，用預設值。</li>
+</ol>
+
+<h3>擬合完要怎麼套用到其他音檔上？</h3>
+<p><b>不會套用到音檔上。</b>θ_g 只用在「造假哼唱」這一端：拿 POP909 的旋律 → 經過 g → 得到假哼唱。遇到真人錄音時（測試、HumTrans），走的是另一條路：錄音 → pYIN 抽音高 → 切成 16 分音符格子，完全不經過 g。</p>
+<p>擬合的目的只有一個：讓假哼唱的「錯法」盡量像真人，訓練出來的模型遇到真人時才不會不習慣。</p>
+<div class="warn">已知問題：split 擬合出 0.60（預設值的 7.5 倍），jitter 卻幾乎是 0。比較可能是兩個旋鈕互相抵消（節奏偏移被算成「一個音唱成兩個」），不是真人真的這樣唱。報告裡要提。</div>
+</div>
+</section>
+
+<section class="band" id="q2">
+<div class="in">
+<h2><span class="q">Q2</span>誤差庫與移調快取實際存了什麼？怎麼用？</h2>
+<p class="ans">誤差庫存的是「真人每個音唱歪了多少」，用來把真人的錯直接貼到 POP909 的旋律上；移調快取存的是 POP909 每首歌 12 種移調版本，用來做 MIDI 增強。</p>
+
+<div class="two">
+<div>
+<h4>誤差庫（12,980 段錄音、347,916 個音）</h4>
+<p>每段 HumTrans 錄音拆成「一個音一筆」，每筆記下：</p>
+<ul>
+<li>這個音在 MIDI 上多長（幾格）</li>
+<li>音符內每一格，真人唱的比 MIDI 高或低多少半音</li>
+<li>音符內哪幾格多出了起音</li>
+<li>這個音結束到下一個音之間，真人做了什麼（換氣、拖尾）</li>
+</ul>
+<p>「唱高或低多少」先扣掉整段的平均偏移，所以和這個人用什麼調唱無關，只留下「歪了多少」。</p>
+</div>
+<div>
+<h4>怎麼用：誤差移植</h4>
+<p>訓練時，POP909 的哼唱有一半不用 g 造，改用這個方法：</p>
+<ol class="s">
+<li>隨機挑一段真人錄音。</li>
+<li>POP909 旋律的第 1 個音，從錄音接下來 4 個音裡挑長度最像的，把它的歪法伸縮到同樣長度、貼上去。</li>
+<li>第 2 個音接著從那個位置往後挑，依此類推。</li>
+</ol>
+<p>連續從同一段錄音取，是為了保留「同一個人」前後一致的唱法。g 是人工設計的錯，這裡是真人的錯。</p>
+</div>
+</div>
+
+<div class="two">
+<div>
+<h4>移調快取（112 MB）</h4>
+<p>POP909 每首歌的每個段落存：</p>
+<ul>
+<li>12 種移調（−5 到 +6 半音）各自轉好的四軌 token</li>
+<li>每一格起音的原始力度（還沒分成 8 級前的數值）</li>
+</ul>
+</div>
+<div>
+<h4>怎麼用：MIDI 增強</h4>
+<p>訓練時每取一個視窗，就隨機抽一個移調量 k 和力度倍數 s（0.8～1.2），把整個視窗（旋律、低音、和聲、和弦）一起移 k 個半音、力度乘上 s。預設只用「沒移調」那份再即時加 k；另外 11 份只給對照實驗用。</p>
+<p>存原始力度，是因為要先乘再分級；直接把分好級的數字乘上 s，會超出範圍。</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band zone" id="q3">
+<div class="in">
+<h2><span class="q">Q3</span>「和弦、哼唱各以 0.15 機率關掉」是什麼意思？inference 時和弦從哪來？為什麼要關哼唱？</h2>
+<p class="ans">訓練時每個樣本都會擲兩次骰子，有 15% 機率不給模型看和弦、15% 機率不給模型聽哼唱（兩者獨立），讓同一個模型學會四種情況。</p>
+<div class="sw">
+<div><b>和弦 + 哼唱</b><span class="pct">72%</span></div>
+<div><b>只有哼唱</b><span class="pct">13%</span></div>
+<div><b>只有和弦</b><span class="pct">13%</span></div>
+<div><b>都沒有</b><span class="pct">2%</span></div>
+</div>
+<p class="mute" style="font-size:14px">0.85×0.85 ≈ 72%，0.85×0.15 ≈ 13%，0.15×0.15 ≈ 2%。「關掉哼唱」時模型只看得到一個代表「沒有哼唱」的特殊向量。</p>
+
+<h3>為什麼要關掉哼唱</h3>
+<ol class="s">
+<li><b>使用者不一定會哼。</b>關過哼唱訓練，模型才知道沒哼唱時該怎麼補。</li>
+<li><b>才能量出哼唱有多少用。</b>我們的實驗是比較「同一個模型，有哼唱和沒哼唱」的差距。模型如果沒在沒哼唱的情況下訓練過，「沒哼唱」對它是陌生輸入，這個差距就沒意義。</li>
+<li><b>避免只會照抄哼唱。</b>哼唱唱歪時，模型要能退回去靠前後文判斷。</li>
+</ol>
+
+<h3>inference 時和弦從哪來</h3>
+<p><b>目前直接用 POP909 標註檔裡、被挖掉那幾小節的正確和弦。</b>這等於偷看了答案的一部分，報告要寫清楚。實際給使用者用時有三種做法：</p>
+<ul>
+<li>使用者自己指定和弦；</li>
+<li>關掉和弦（模型訓練時就遇過這種情況）；</li>
+<li>另外接一個從前後文猜和弦的模型（目前沒做）。</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="q4">
+<div class="in">
+<h2><span class="q">Q4</span>為什麼要加「真人旋律 CE」？它提供了什麼原本的 CE 給不了的資訊？</h2>
+<p class="ans">原本的 CE 只能教模型「修好假哼唱的錯」；真人旋律 CE 是唯一一個「真人實際唱出來的聲音 → 他想唱的旋律」的訓練資料，教的正是你們要的：聽懂使用者想表達什麼。</p>
+
+<div class="two">
+<div>
+<h4>原本的 CE（POP909）教了什麼</h4>
+<p>輸入：前後文 + <b>假</b>哼唱。答案：原曲。</p>
+<p>假哼唱的錯是 g 造的（或從真人搬來貼上的），所以模型學到的是「把這些錯修回去」。g 只有 14 個旋鈕，而且假設每個錯彼此無關。</p>
+</div>
+<div>
+<h4>真人旋律 CE（HumTrans）教了什麼</h4>
+<p>輸入：前後文旋律 + <b>真人</b>哼唱錄音。答案：他被要求哼的原曲旋律，也就是他的<b>意圖</b>。</p>
+<p>這是唯一一組「真實的聲音 ↔ 真實的意圖」配對。</p>
+</div>
+</div>
+
+<h3>只有真人資料才有的資訊</h3>
+<ul>
+<li><b>錯誤和音樂有關：</b>大跳的音特別容易唱不準、長音尾巴會往下掉。g 把每個錯當成獨立亂數，學不到這種規律。</li>
+<li><b>錄音本身的問題：</b>氣音、子音、低音時 pYIN 會跳八度。這些是「錄音 → 音高偵測」產生的錯，不是唱錯。</li>
+<li><b>真實的節奏與換氣：</b>人在哪裡換氣、哪裡拖拍。</li>
+<li><b>個人習慣：</b>有人整段偏高，有人每個音都從下面滑上去。</li>
+</ul>
+<p>這些差異就是所謂的 sim-to-real 落差：模型在假哼唱上練得很好，遇到真人卻打折扣。v3 的結果也看得出來：真人哼唱時模型猜對 30.4% 的格子，不給哼唱時是 15.1%，有幫助，但還有很大空間。</p>
+<div class="note">限制：HumTrans 只有旋律、沒有伴奏和和弦，所以這一項只能教「哼唱 → 旋律」，伴奏只能間接受益。</div>
+</div>
+</section>
+
+<section class="band zone" id="q5">
+<div class="in">
+<h2><span class="q">Q5</span>POP909 批次要怎麼算真人旋律 CE？</h2>
+<p class="ans">不算。POP909 沒有真人哼唱，真人旋律 CE 只在 HumTrans 批次上算。每一步其實是兩個批次，各算各的 loss，再加起來。</p>
+<div class="batch">
+<div><b>POP909 批次（64 個，每個 16 小節）</b>輸入：前後文四軌 + 假哼唱（一半誤差移植、一半 g）+ 和弦<br>loss：四軌（旋律、低音、和聲、力度）的 CE + 風格 loss</div>
+<div class="h"><b>HumTrans 批次（32 個，每個 8 小節）</b>輸入：前後文旋律 + 真人哼唱；沒有伴奏所以伴奏全遮住、和弦關掉、哼唱一定開<br>loss：只算被挖掉那段旋律的 CE</div>
+</div>
+<div class="plus">總 loss = POP909 的 CE + λ × 風格 loss + 0.5 × HumTrans 的旋律 CE</div>
+<p>兩個批次共用同一個模型。加起來後一起反向傳播，所以模型同時學「怎麼補完整四軌」（POP909）和「怎麼聽懂真人哼唱」（HumTrans）。</p>
+</div>
+</section>
+
+<section class="band" id="q6">
+<div class="in">
+<h2><span class="q">Q6</span>HumTrans 視窗是用 wav 切還是用 MIDI 切？</h2>
+<p class="ans">兩個都用：小節位置（時間尺）來自 MIDI，哼唱內容來自 wav。你提醒的問題是對的，而且確實影響到我們的做法，說明如下。</p>
+
+<h3>怎麼做</h3>
+<ol class="s">
+<li><b>用 MIDI 畫格子：</b>依 MIDI 的速度（tempo）算出每個 16 分音符格子在第幾秒到第幾秒；每 16 格算一小節，從 MIDI 開頭算起。</li>
+<li><b>用 wav 填內容：</b>wav 經 pYIN 抽出每 10 毫秒的音高，落在同一格的取中位數，得到這一格「真人唱了什麼音」；再判斷這格有沒有新起音。</li>
+<li><b>兩者對齊：</b>HumTrans 官方說錄音和 MIDI 已同步（資料夾叫 <code>wav_data_sync_with_midi</code>），我們再找一個整段共用的時間位移（±1.5 秒內）微調。</li>
+<li><b>切視窗：</b>在格子上每 8 小節切一段，挖掉其中 2 或 4 小節。</li>
+</ol>
+<p>送進模型的哼唱只來自 wav；MIDI 只當答案和時間尺。</p>
+
+<h3>關於「MIDI 是原曲，不是哼唱轉譜」</h3>
+<div class="two">
+<div>
+<h4>音高：這反而是我們要的</h4>
+<p>我們把 MIDI 當成「他想唱什麼」，wav 是「他實際唱成什麼」，兩者的差就是要學的錯誤（Q4）。資料也證實它們不同：47% 的錄音和 MIDI 整段差了一個移調，代表哼唱者用自己的調在唱。</p>
+</div>
+<div>
+<h4>時間：這是真正的問題</h4>
+<p>我們整段只用一個時間位移，等於假設哼唱者從頭到尾都跟著 MIDI 的速度。如果有人越唱越快或越慢，後面的格子就會錯開：錯開的部分會被誤當成「唱錯」，存進誤差庫，也讓 HumTrans 訓練樣本的輸入和答案對不上。</p>
+</div>
+</div>
+<div class="warn">
+<p style="margin-top:0"><b>還沒解決、要寫進報告的兩點：</b></p>
+<ul>
+<li>時間對齊用了 MIDI 標註；測試時也一樣。真正的使用者不會附 MIDI，之後需要改成局部對齊（例如 DTW），或讓模型自己處理自由速度的哼唱。</li>
+<li>小節線假設 MIDI 第一拍就是小節開頭。如果原曲有弱起拍，整首的小節會錯位。這點還沒檢查（待確認）。</li>
+</ul>
+</div>
+</div>
+</section>
+
+<section class="band zone" id="q7">
+<div class="in">
+<h2><span class="q">Q7</span>哼唱編碼是什麼？怎麼做？用途是什麼？</h2>
+<p class="ans">哼唱編碼是把一段哼唱（真的或假的）轉成一串向量，讓模型在補每一格時可以「回頭查」哼唱在這裡往上還是往下、有沒有新的音。</p>
+
+<h3>第一步：每格算 3 個數字（只算被挖掉的那幾格）</h3>
+<div class="scroll">
+<table class="hx">
+<tr><th>格</th><td>1</td><td>2</td><td>3</td><td>4</td><td>5</td><td>6</td><td>7</td><td>8</td></tr>
+<tr><th>哼的音高</th><td>62.1</td><td>62.3</td><td>無聲</td><td>64.8</td><td>65.0</td><td>67.2</td><td>67.0</td><td>66.9</td></tr>
+<tr><th>相對音高</th><td>−2.9</td><td>−2.7</td><td>0</td><td>−0.2</td><td>0</td><td>+2.2</td><td>+2.0</td><td>+1.9</td></tr>
+<tr><th>有聲</th><td>1</td><td>1</td><td>0</td><td>1</td><td>1</td><td>1</td><td>1</td><td>1</td></tr>
+<tr><th>起音</th><td>1</td><td>0</td><td>0</td><td>1</td><td>0</td><td>1</td><td>0</td><td>0</td></tr>
+</table>
+</div>
+<p class="mute" style="font-size:14px">示意資料。相對音高 = 這格音高 − 這段哼唱的中位數（這裡是 65.0）。</p>
+<p><b>減掉中位數是關鍵：</b>使用者用什麼調哼都可以，模型只看旋律的高低走向；要補在哪個調，由前後文決定。</p>
+
+<h3>第二步：每格變成一個 256 維向量</h3>
+<p>三個部分相加：</p>
+<ul>
+<li><b>相對音高查表：</b>四捨五入到半音，±24 半音各有一個向量，另有一個「無聲」。</li>
+<li><b>小型網路：</b>吃 5 個數字：相對音高、它在「12 半音一圈」上的位置（sin、cos）、有聲、起音。用一圈表示，是讓模型知道差 12 半音其實是同一個音名，唱錯八度時傷害比較小。</li>
+<li><b>位置：</b>這一格在整首歌的第幾格。模型因此知道哼唱的哪一段對應到挖掉的哪一格，節奏就是靠這個傳進去。</li>
+</ul>
+<p>最前面再加一個代表「沒有哼唱」的特殊向量（Q3 關掉哼唱時，模型只看得到它）。</p>
+
+<h3>用途：給模型「回頭查」</h3>
+<p>模型的每一層都有一個 cross-attention：每個被挖掉的格子拿自己的狀態去問這串哼唱向量：「我這格對應哪段哼唱？那裡往上還是往下？有沒有新的音？」，再把答案加回自己身上。</p>
+<p>加回去之前會先乘上一個可學習的係數（tanh(α)，一開始接近 0），訓練初期模型不會被亂七八糟的哼唱帶偏，等學會怎麼用才逐漸放大。</p>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<p class="mute">數字來源：runs/hum_fit_v3/fit.json（θ_g）、HumTrans TRAIN 快取自我檢查（誤差庫）、runs/real_hum_v3（30.4%、15.1%）。程式：dataloader/hum_degrade_v3.py、dataloader/humtrans_v3.py、dataloader/humtrans_v35.py、dataloader/augment_v35.py、Models/hum_chord_transformer_v3.py、src/train_v35.py。</p>
+</div>
+</section>
+</body>
+</html>

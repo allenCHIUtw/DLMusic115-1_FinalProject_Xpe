@@ -1,0 +1,135 @@
+<!doctype html><meta charset="utf-8"><style>
+*{box-sizing:border-box}body{margin:0;width:1900px;height:1480px;background:#fff;position:relative;font-family:"Noto Sans CJK TC","Noto Sans TC",sans-serif;color:#1c1c1c;font-size:15px;line-height:1.45}
+.b{position:absolute;border:2px solid;border-radius:9px;display:flex;flex-direction:column;justify-content:center;text-align:center;padding:6px 10px;z-index:2}
+.l{text-align:left;justify-content:flex-start;padding:12px 18px}
+.d{background:#f5f5f5;border-color:#666}.m{background:#ffe6cc;border-color:#d79b00}.f{background:#dae8fc;border-color:#6c8ebf}.g{background:#d5e8d4;border-color:#82b366}.y{background:#fff2cc;border-color:#d6b656}.r{background:#f8cecc;border-color:#b85450}.w{background:#fff;border-color:#666}
+.n{background:#efe3f7;border-color:#7b3fa0;border-width:3.5px}
+.t{background:#faf7fc;border-color:#9673a6;border-style:dashed}
+b{font-weight:700}h3{margin:0 0 8px;font-size:17px}small{font-size:13px;color:#444}i{font-family:"Liberation Serif","DejaVu Serif",serif;font-size:1.08em}sub,sup{font-size:.7em;line-height:0}
+.x{position:absolute;z-index:3;background:#fff;padding:0 4px;font-size:14px}
+.star{color:#7b3fa0;font-weight:700}
+.sec{position:absolute;font-size:16px;font-weight:700;z-index:3}
+svg{position:absolute;inset:0;z-index:1}
+.eq{font-size:15px;margin:3px 0}
+</style>
+<div style="position:absolute;top:14px;width:100%;text-align:center;font-size:26px;font-weight:700">v3_h（v3.5）：真人哼唱進入訓練 — 哼唱＋和弦條件式 MIDI 補全（POP909 ＋ HumTrans，16 分音符格點）</div>
+<div style="position:absolute;top:58px;width:100%;display:flex;justify-content:center;gap:30px;font-size:14px">
+<span><span style="display:inline-block;width:24px;height:14px;background:#efe3f7;border:3px solid #7b3fa0;vertical-align:-2px"></span> <span class="star">★ v3_h 新增</span>（真人哼唱，進入訓練）</span>
+<span><span style="display:inline-block;width:24px;height:14px;background:#fff2cc;border:2px solid #d6b656;vertical-align:-2px"></span> 哼唱分支（v3 已有）</span>
+<span><span style="display:inline-block;width:24px;height:14px;background:#dae8fc;border:2px solid #6c8ebf;vertical-align:-2px"></span> 模型（架構與 v3 完全相同，10.8M）</span>
+<span><span style="display:inline-block;width:24px;height:14px;background:#f8cecc;border:2px solid #b85450;vertical-align:-2px"></span> 損失</span>
+<span><span style="display:inline-block;width:24px;height:14px;background:#faf7fc;border:2px dashed #9673a6;vertical-align:-2px"></span> 只監看／只測試（不進梯度）</span></div>
+<div class="sec" style="left:20px;top:92px">(A) 資料流與模型　實線 = 訓練</div>
+
+<svg width="1900" height="1480" fill="none" stroke="#333" stroke-width="2"><defs>
+<marker id="a" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#333" stroke="none"/></marker>
+<marker id="p" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto" markerUnits="userSpaceOnUse" viewBox="0 0 10 10"><path d="M0 0L10 5L0 10z" fill="#7b3fa0" stroke="none"/></marker></defs>
+<g marker-end="url(#a)">
+<path d="M190 290H218"/><path d="M440 290H468"/><path d="M690 290H738"/><path d="M1000 290H1028"/><path d="M1300 290H1328"/><path d="M1550 290H1588"/>
+<path d="M680 160H728"/><path d="M870 200V228"/>
+<path d="M580 350V418"/><path d="M690 470H728"/><path d="M1000 470H1048"/>
+<path d="M1165 410V352"/>
+<path d="M1440 350V408"/><path d="M1580 440H1640V382"/><path d="M1760 490V382"/><path d="M1610 520H1582"/>
+</g>
+<g stroke="#7b3fa0" stroke-width="3" marker-end="url(#p)">
+<path d="M250 655H278"/><path d="M540 640H568"/><path d="M540 680H590V760H900V722"/>
+<path d="M720 590V542"/>
+<path d="M1100 590V532"/>
+<path d="M1300 655H1328"/><path d="M1580 655H1870V382"/>
+</g>
+<g stroke="#9673a6" stroke-dasharray="7 5" marker-end="url(#p)"><path d="M410 720V798"/><path d="M500 830H1168"/></g>
+</svg>
+<div class="x" style="left:1172px;top:372px;background:none"><b>K, V</b></div>
+<div class="x" style="left:1448px;top:366px;background:none"><i>p</i><sub>θ</sub></div>
+<div class="x" style="left:1580px;top:492px;background:none;font-size:12px;padding:0">ψ(<i>x</i>)</div>
+<div class="x" style="left:1108px;top:552px;background:none;color:#7b3fa0"><b>真人 <i>h</i></b>（共用權重）</div>
+<div class="x" style="left:728px;top:552px;background:none;color:#7b3fa0"><b>𝔅</b></div>
+<div class="x" style="left:600px;top:766px;background:none;color:#7b3fa0;font-size:13px">記錄 → 視窗</div>
+
+<!-- 和弦 -->
+<div class="b g" style="left:420px;top:118px;width:260px;height:84px"><b>POP909 和弦＋調性</b><span><i>c</i><sub>k</sub> = (<i>r</i><sub>k</sub>, <i>q</i><sub>k</sub>, τ<sub>k</sub>, μ<sub>k</sub>)，每小節一個</span></div>
+<div class="b g" style="left:730px;top:110px;width:280px;height:90px"><b>和弦查表嵌入</b><span>Φ<sub>k</sub> = <i>W</i><sub>c</sub> <i>e</i>(φ(<i>c</i><sub>k</sub>))，φ ∈ {∅, φ<sub>abs</sub>, φ<sub>rel</sub>}</span><small>只加在遮罩小節</small></div>
+<!-- POP 主幹 -->
+<div class="b d" style="left:20px;top:230px;width:170px;height:120px"><b>POP909 MIDI</b><span>符號資料</span><small>依歌切 train / val / test</small></div>
+<div class="b d" style="left:220px;top:230px;width:220px;height:120px"><b>格點化</b><span><i>x</i> ∈ 𝒱<sup><i>T</i></sup>，<i>T</i> = 16<i>n</i><sub>bar</sub> = 256</span><small><i>x</i><sub>t</sub> = (mel, bass, harm, vel)</small></div>
+<div class="b m" style="left:470px;top:230px;width:220px;height:120px"><b>切遮罩 <i>M</i></b><span><i>m</i> ∈ {2, 4} 小節，起點隨機</span><span><i>x̃</i><sub>t</sub> = [MASK]，<i>t</i> ∈ <i>M</i></span></div>
+<div class="b f" style="left:740px;top:230px;width:260px;height:120px"><b>輸入嵌入</b><span><i>H</i><sup>0</sup><sub>t</sub> = <i>s</i>Σ<sub>k</sub><i>E</i><sub>k</sub>(<i>x̃</i><sub>t</sub><sup>k</sup>) + <i>P</i><sub>t</sub></span><span>+ 𝟙[<i>t</i>∈<i>M</i>] Φ<sub>⌊t/16⌋</sub></span></div>
+<div class="b f" style="left:1030px;top:230px;width:270px;height:120px"><b>雙向 Transformer ×8</b><span>SA → tanh(α<sub>ℓ</sub>)·CA → FFN</span><small><i>d</i> = 256，8 heads，10.8M（同 v3）</small></div>
+<div class="b f" style="left:1330px;top:230px;width:220px;height:120px"><b>輸出頭（四個 softmax）</b><span><i>p</i><sub>t</sub> = Π<sub>k</sub> softmax(<i>W</i><sub>k</sub>LN(<i>H</i><sup>N</sup><sub>t</sub>))</span></div>
+<div class="b r" style="left:1590px;top:200px;width:290px;height:180px"><b>總損失</b><span class="eq">ℒ = ℒ<sub>CE</sub><sup>POP</sup> + λ(τ) ℒ<sub>style</sub></span><span class="eq"><span style="background:#efe3f7;padding:1px 6px;border-radius:4px;border:1.5px solid #7b3fa0">+ μ · ℒ<sub>real</sub></span></span><small>λ：前 15% 為 0，40% 時到 0.5<br>μ = 0.5（--real-w）</small></div>
+<!-- 哼唱 -->
+<div class="b y" style="left:470px;top:420px;width:220px;height:100px"><b>抽主旋律</b><span>mel(<i>x</i><sub>M</sub>)</span><small>只取遮罩區</small></div>
+<div class="b y" style="left:730px;top:392px;width:270px;height:150px;border-width:3px"><b>哼唱來源（每筆抽一次）</b>
+<span style="background:#efe3f7;border:1.5px solid #7b3fa0;border-radius:5px;padding:2px 4px;margin:4px 0"><span class="star">★ 機率 <i>p</i></span>：誤差移植 𝒯(mel; 𝔅)</span>
+<span>機率 1−<i>p</i>：<i>g</i>(mel; θ<sub>g</sub>, σ)，σ ~ U(0, 2)</span><small><i>p</i> = 0.5（--bank-p）</small></div>
+<div class="b y" style="left:1050px;top:410px;width:250px;height:120px"><b>哼唱編碼</b><span><i>h̃</i><sub>t</sub> = (π<sub>t</sub> − med π, <i>v</i><sub>t</sub>, <i>o</i><sub>t</sub>)</span><span><i>C</i> = LN([<i>c</i><sub>∅</sub>; <i>E</i><sub>h</sub>(<i>h̃</i>) + <i>P</i><sub>M</sub>])</span><small>∈ ℝ<sup>(1+16<i>m</i>)×<i>d</i></sup></small></div>
+<div class="b r" style="left:1330px;top:410px;width:250px;height:120px"><b>時頻風格 ψ（閉式期望）</b><span>和聲 Gram 𝔼<sub>p</sub>[<i>G</i>]</span><span>節奏調變譜 𝔼<sub>p</sub>[<i>S</i><sub>b</sub>(ω)]</span></div>
+<div class="b d" style="left:1610px;top:490px;width:250px;height:60px"><span>標準答案 <i>x</i><sub>M</sub>（只當 target）</span></div>
+<!-- HumTrans -->
+<div class="b n" style="left:20px;top:590px;width:230px;height:130px"><b><span class="star">★</span> HumTrans TRAIN</b><span>13,080 段真人哼唱</span><span>450 首旋律</span><small>以旋律切分<br>與 VALID / TEST 不重疊</small></div>
+<div class="b n" style="left:280px;top:590px;width:260px;height:130px"><b>pYIN → 16 分格</b><span>真人 (π<sub>t</sub>, <i>o</i><sub>t</sub>)</span><span>配對的 MIDI 旋律 <i>y</i></span><small>格點取自 MIDI tempo（限制，見 D）</small></div>
+<div class="b n" style="left:570px;top:590px;width:300px;height:130px"><b><span class="star">★(A)</span> 逐音誤差庫 𝔅</b><span><i>e</i><sub>j</sub> = π[<i>a</i><sub>j</sub>:<i>b</i><sub>j</sub>] − <i>P</i><sub>j</sub> − δ<sub>r</sub></span><span>＋起音位置、音後拖長／換氣</span><small>δ<sub>r</sub> = median(π − <i>y</i>)：去掉整段移調</small></div>
+<div class="b n" style="left:900px;top:590px;width:400px;height:130px"><b><span class="star">★(C)</span> 真人哼唱樣本（8 小節）</b><span>前後文：旋律 <i>y</i><sub>M̄</sub>；伴奏 = MASK；和弦關</span><span>遮 2 或 4 小節旋律，哼唱 = 真人 <i>h</i></span><small>超出錄音的格四個 stream 都是 MASK，不進 loss</small></div>
+<div class="b r" style="left:1330px;top:590px;width:250px;height:130px;border-color:#7b3fa0;border-width:3px"><b><span class="star">★</span> ℒ<sub>real</sub>（只算旋律）</b><span>−(1/|<i>M</i><sub>h</sub>|) Σ<sub>t∈M<sub>h</sub></sub></span><span>log <i>p</i><sub>t</sub><sup>mel</sup>(<i>y</i><sub>t</sub> | <i>y</i><sub>M̄</sub>, <i>h</i>)</span></div>
+<!-- 監看／測試 -->
+<div class="b t" style="left:240px;top:800px;width:260px;height:62px"><span>HumTrans VALID（765 段）</span><small>只監看，不進梯度</small></div>
+<div class="b t" style="left:1170px;top:796px;width:420px;height:70px"><span>每個 epoch 記錄 ΔNLL<sub>mel</sub><sup>real</sup> = NLL(<i>y</i><sub>M</sub>|<i>y</i><sub>M̄</sub>) − NLL(<i>y</i><sub>M</sub>|<i>y</i><sub>M̄</sub>, <i>h</i>)</span><small>真人哼唱帶來多少旋律資訊</small></div>
+<div class="b t" style="left:1620px;top:796px;width:260px;height:70px"><span>HumTrans TEST（769 段）</span><small>只給 real_hum_v3.py 測試</small></div>
+
+<!-- 下方三個面板 -->
+<div class="b w l" style="left:20px;top:900px;width:610px;height:565px"><h3>(B) <span class="star">★</span> 真實誤差移植 𝒯(mel; 𝔅)</h3>
+<div class="eq"><b>建庫</b>（HumTrans TRAIN 第 <i>r</i> 段）</div>
+<div class="eq">MIDI 音符 (<i>a</i><sub>j</sub>, <i>b</i><sub>j</sub>, <i>P</i><sub>j</sub>)，真人格點 (π<sub>t</sub>, <i>o</i><sub>t</sub>)</div>
+<div class="eq">δ<sub>r</sub> = median<sub>t</sub>(π<sub>t</sub> − <i>y</i><sub>t</sub>)　　（整段移調＋微調，模型反正看不到）</div>
+<div class="eq">記錄 <i>u</i><sub>j</sub> = (ℓ<sub>j</sub>, <i>e</i><sub>j</sub>, <i>o</i><sub>j</sub>, <i>e</i><sub>j</sub><sup>gap</sup>, <i>o</i><sub>j</sub><sup>gap</sup>)</div>
+<div class="eq">　ℓ<sub>j</sub> = <i>b</i><sub>j</sub> − <i>a</i><sub>j</sub>；<i>e</i><sub>j</sub> = π[<i>a</i><sub>j</sub>:<i>b</i><sub>j</sub>] − <i>P</i><sub>j</sub> − δ<sub>r</sub>（無聲為 ∅）</div>
+<div class="eq">　gap：音符結束到下一個音之前的真人音高與起音</div>
+<div class="eq" style="margin-top:10px"><b>移植</b>到 POP909 遮罩旋律的音 (<i>a</i>, <i>b</i>, <i>P</i>)</div>
+<div class="eq">從同一段錄音依序取記錄（保留跨音符的漂移），</div>
+<div class="eq">在接下來 <i>K</i> = 4 個中選 <i>j</i>* = argmin<sub>j</sub> |log(ℓ<sub>j</sub> / (<i>b</i> − <i>a</i>))|</div>
+<div class="eq">π<sub>t</sub> = <i>P</i> + <i>e</i><sub>j*</sub>[⌊(<i>t</i> − <i>a</i>) ℓ<sub>j*</sub> / (<i>b</i> − <i>a</i>)⌋]，<i>t</i> ∈ [<i>a</i>, <i>b</i>)（依長度伸縮）</div>
+<div class="eq">起音位置等比例對應；gap 部分不伸縮、只截斷</div>
+<div class="eq" style="margin-top:10px"><b>和 v3 的 <i>g</i> 比</b></div>
+<div class="eq">• <i>g</i>：14 個參數的雜訊模型，形狀是人為假設的</div>
+<div class="eq">• 𝒯：誤差直接取自真人，八度錯誤、滑音、漂移、</div>
+<div class="eq">　pYIN 誤判都保留原本的分布與相關性</div>
+<div class="eq">• 兩者混用（機率 <i>p</i>）：<i>g</i> 的 σ 掃描仍可做 H4</div>
+</div>
+
+<div class="b w l" style="left:650px;top:900px;width:600px;height:565px"><h3>(C) 損失與訓練</h3>
+<div class="eq"><b>POP909 批次</b>（同 v3，只有哼唱來源改變）</div>
+<div class="eq">ℒ<sub>CE</sub><sup>POP</sup> = −(1/|<i>M</i>|) Σ<sub>t∈M</sub> Σ<sub>k=1..4</sub> log <i>p</i><sub>t</sub><sup>k</sup>(<i>x</i><sub>t</sub><sup>k</sup>)</div>
+<div class="eq">ℒ<sub>style</sub> = 𝔼<sub>p</sub>‖<i>G</i> − <i>G</i>*‖²<sub>F</sub> + β · mean<sub>b,k</sub>[log(ε + 𝔼<sub>p</sub><i>S</i><sub>b</sub>(ω<sub>k</sub>)) − log(ε + <i>S</i><sub>b</sub>(ω<sub>k</sub>; <i>x</i>))]²</div>
+<div class="eq">條件 dropout：chord_on、hum_on ~ Bernoulli(0.85)</div>
+<div class="eq" style="margin-top:10px"><b><span class="star">★</span> HumTrans 批次</b>（每步一批，32 個視窗）</div>
+<div class="eq">ℒ<sub>real</sub> = −(1/|<i>M</i><sub>h</sub>|) Σ<sub>t∈M<sub>h</sub></sub> log <i>p</i><sub>t</sub><sup>mel</sup>(<i>y</i><sub>t</sub> | <i>y</i><sub>M̄</sub>, <i>h</i><sup>real</sup>)</div>
+<div class="eq">chord_on = 0，hum_on = 1；bass／harm／vel 不算 loss</div>
+<div class="eq">（HumTrans 沒有伴奏，所以只訓練旋律）</div>
+<div class="eq" style="margin-top:10px"><b>總損失</b></div>
+<div class="eq" style="font-size:17px">ℒ = ℒ<sub>CE</sub><sup>POP</sup> + λ(τ) ℒ<sub>style</sub> + μ ℒ<sub>real</sub></div>
+<div class="eq">λ(τ) = λ<sub>max</sub> · clip((τ − 0.15)/0.25, 0, 1)，λ<sub>max</sub> = 0.5；μ = 0.5</div>
+<div class="eq" style="margin-top:10px"><b>選模型</b>：仍用 POP909 val ℒ<sub>CE</sub>（哼唱 = <i>g</i>，σ = 1），</div>
+<div class="eq">和 v3 的設定完全相同，v3 與 v3_h 才可直接比較</div>
+<div class="eq" style="margin-top:10px"><b>不變的部分</b>：模型架構、Block（同 v3 圖 B）、</div>
+<div class="eq">和弦編碼、風格 loss、抽樣方式、checkpoint 格式</div>
+</div>
+
+<div class="b w l" style="left:1270px;top:900px;width:610px;height:565px"><h3>(D) 實驗設計與限制</h3>
+<div class="eq"><b>對照組</b>（同一個 seed，再補 3 個 seed）</div>
+<div class="eq">① v3：沒有 A、沒有 C（已訓練好）</div>
+<div class="eq">② 只有 A：--real-w 0</div>
+<div class="eq">③ 只有 C：--bank-p 0</div>
+<div class="eq">④ A + C：v3_h 主模型</div>
+<div class="eq" style="margin-top:10px"><b>主要指標</b>：HumTrans TEST 真人哼唱</div>
+<div class="eq">hum_acc（生成旋律跟著哼唱的比例）；v3 = 0.304，碰巧 = 0.151</div>
+<div class="eq"><b>次要</b>：POP909 test 的 NLL／和弦音比例不能變差</div>
+<div class="eq"><b>監看</b>：HumTrans VALID 的 ΔNLL<sub>mel</sub><sup>real</sup></div>
+<div class="eq" style="margin-top:10px"><b>可以回答的問題</b></div>
+<div class="eq">• 真人哼唱進入訓練後，sim-to-real 落差縮小多少？</div>
+<div class="eq">• 誤差移植 (A) 和真人樣本 (C) 各自貢獻多少？</div>
+<div class="eq" style="margin-top:10px"><b>限制（報告要寫）</b></div>
+<div class="eq">• 16 分格點取自 HumTrans MIDI tempo，並用標註做 best_lag：</div>
+<div class="eq">　時間對齊仍用了標註，自由速度哼唱還沒處理</div>
+<div class="eq">• HumTrans 沒有伴奏：(C) 只訓練旋律，伴奏只能間接受益</div>
+<div class="eq">• 訓練時遮罩區整段是 MASK，抽樣時由左到右填，兩者不一致（同 v3）</div>
+</div>

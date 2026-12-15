@@ -217,7 +217,7 @@ class POP909HumInfilling(Dataset):
         self.theta = dict(theta or DEFAULT_THETA)
         self.sigma = sigma
 
-        songs = load_all(root)
+        songs = self.songs = load_all(root)
         ids = [s for s in sorted(songs) if songs[s]]
         ids = [ids[i] for i in np.random.default_rng(seed).permutation(len(ids))]
         n_eval = len(ids) // 10
@@ -259,9 +259,14 @@ class POP909HumInfilling(Dataset):
     def __len__(self):
         return len(self.items)
 
+    def _window(self, i):
+        """(tokens (n_bars, 16, 4), chord (n_bars, 4))；子類別可覆寫（v3.5 的 MIDI augmentation）。"""
+        sid, seg, b, _ = self.items[i]
+        return seg["tokens"][b:b + self.n_bars], seg["chord"][b:b + self.n_bars]
+
     def __getitem__(self, i):
         sid, seg, b, span = self.items[i]
-        tokens, chord = seg["tokens"][b:b + self.n_bars], seg["chord"][b:b + self.n_bars]
+        tokens, chord = self._window(i)
         if span is None:    # 用 torch 的 RNG 取種子，各 worker 才不會重複
             rng = np.random.default_rng(int(torch.randint(2**31, ()).item()))
             span = self._draw(self._mask_choices(tokens), rng)
