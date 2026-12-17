@@ -13,6 +13,11 @@
 
     python src/demo_v3.py runs/v3_rel_lam0.5_s0_thfit --fit runs/hum_fit_v3/fit.json --n 4
     → 用瀏覽器打開 runs/demo_v3/index.html
+    真人哼唱預設用「每人延遲校正」切格點（dataloader/hum_calib.py），不看這段的標註；--hum-align oracle 是舊做法
+    真人錄音送進模型前會先把音高吸附到半音（dataloader/hum_snap.py）；--no-snap 關掉
+    用自己的哼唱：先用 dataloader/hum_calib.py 校正一次，再加 --hum-wav my.wav --hum-user me
+        （錄音從遮罩的第一拍開始，跟著 --bpm 的節拍哼；前面有空白時用 --hum-start 指定第一拍在第幾秒）
+    加 --vocal soprano：每個版本多一個人聲演唱版，擬哼唱也改用人聲發聲（聽得到走音）
 """
 import argparse
 import json
@@ -24,12 +29,15 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from dataloader.hum_calib import lag_for, load_calib, quantize_window, recording_f0  # noqa: E402
 from dataloader.hum_degrade_v3 import hum_features  # noqa: E402
-from dataloader.humtrans_v3 import best_segment, hum_grid, list_pairs, load_audio  # noqa: E402
-from dataloader.POPloader_v3 import (DATA_ROOT, HOLD, MEL, NO_HARM, NO_VEL, REST, STEPS_PER_BAR,  # noqa: E402
+from dataloader.hum_snap import snap_hum  # noqa: E402
+from dataloader.humtrans_v3 import best_segment, extract_f0, hum_grid, list_pairs, load_audio  # noqa: E402
+from dataloader.POPloader_v3 import (DATA_ROOT, HOLD, MEL, NO_HARM, NO_VEL, REST, STEPS_PER_BAR, STEPS_PER_BEAT,  # noqa: E402
                                      POP909HumInfilling)
 from Models.hum_chord_transformer_v3 import load_model  # noqa: E402
 from src.generate_v3 import SR, hum_notes, infill, parts_of, render, write_midi, write_page, write_wav  # noqa: E402
+from src import vocal_v3  # noqa: E402
 
 
 def main():
@@ -44,7 +52,16 @@ def main():
     p.add_argument("--bpm", type=float, default=90)
     p.add_argument("--data-root", type=Path, default=DATA_ROOT)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "demo_v3")
+    p.add_argument("--hum-align", choices=["calib", "oracle"], default="calib",
+                   help="HumTrans 哼唱的時間位移：calib＝該歌手的校正值；oracle＝用這段的標註搜尋（舊做法，實際使用時拿不到）")
+    p.add_argument("--no-snap", action="store_true", help="真人錄音不做音高吸附")
+    p.add_argument("--hum-wav", type=Path, help="自己的哼唱錄音，每個片段都會多一個用它補全的版本")
+    p.add_argument("--hum-user", help="校正時用的名字（hum_calib.py --user）")
+    p.add_argument("--hum-start", type=float, default=0.0, help="--hum-wav 的第一拍在錄音的第幾秒")
+    vocal_v3.add_args(p)
     args = p.parse_args()
+    if args.hum_wav and not args.hum_wav.is_file():
+        p.error(f"找不到 {args.hum_wav}")
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     model, ck = load_model(args.checkpoint, device)
@@ -57,6 +74,19 @@ def main():
     ds = sets["clean"]
     picks = [int(i) for i in np.random.default_rng(args.seed).choice(len(ds), args.n, replace=False)]
 
+    calib = load_calib()
+
+    def person_lag(name):
+        lag, known = lag_for(name, calib)
+        if not known:
+            print(f"注意：{name or '（沒給 --hum-user）'} 沒有校正過，先用預設延遲 {lag:.2f} 秒；校正方法見 dataloader/hum_calib.py")
+        return lag
+
+    mine = None
+    if args.hum_wav:
+        mine = {"f": recording_f0(args.hum_wav), "audio": load_audio(args.hum_wav), "step": 60 / args.bpm / STEPS_PER_BEAT,
+                "start": args.hum_start + person_lag(args.hum_user)}
+
     # 真人哼唱：每個片段配一段遮罩長度相同的 HumTrans TEST 錄音
     humtrans = iter(list_pairs(split="TEST", limit=200, seed=args.seed + 7))
 
@@ -65,6 +95,11 @@ def main():
             g = hum_grid(wav, mid)
             s = best_segment(g["tokens"], g["pitch"], n_steps)
             if s is not None:
+                if args.hum_align == "calib":       # 選哪一段仍看標註（demo 取材），但切格點只用校正值
+                    g["lag"] = person_lag(name.split("_")[0])
+                    step = float(np.median(np.diff(g["edges"])))
+                    g["pitch"][s:s + n_steps], g["onset"][s:s + n_steps] = quantize_window(
+                        extract_f0(wav), g["edges"][s] + g["lag"], step, n_steps)
                 return name, wav, g, s
         return None
 
@@ -81,12 +116,19 @@ def main():
         n_steps = (hi - lo) * STEPS_PER_BAR
         shift = (a - lo) * STEPS_PER_BAR
         base = f"song{sid}_bar{bar}"
-        files = []
+        files, vocal_shift = [], None        # 人聲的八度由原曲決定，各版本共用
 
         def emit(label, key, parts):
+            nonlocal vocal_shift
             write_midi(args.out / f"{base}_{key}.mid", parts, args.bpm)
             write_wav(args.out / f"{base}_{key}.wav", render(parts, args.bpm, n_steps))
             files.append((label, f"{base}_{key}"))
+            if args.vocal and parts[0][0] == "MELODY":
+                stem = f"{base}_{key}_vocal"
+                rep = vocal_v3.sing(parts, args.bpm, args.out / stem, args.vocal, args.vocal_renderer, vocal_shift)
+                if rep:
+                    vocal_shift = rep["shift_semitones"]
+                    files.append((f"{label}｜人聲演唱", stem))
 
         item = {k: v.to(device) for k, v in ds[i].items()}
         x, target, mask, chord = (item[k][None] for k in ("x", "target", "mask", "chord"))
@@ -105,18 +147,33 @@ def main():
             hums.append((label, key, feat))
             notes = [(s + shift, n, pch, v) for s, n, pch, v in hum_notes(feat[msk].numpy(), ref)]
             emit(f"   {label}：哼唱本身", f"hum_{key}", [("HUM", notes, 1.0)])
+            stem = f"{base}_hum_{key}_vocal"
+            if args.vocal and vocal_v3.hum(feat[msk].numpy(), ref, args.bpm, args.out / stem, shift,
+                                           args.vocal, args.vocal_renderer):
+                files.append((f"   {label}：哼唱本身｜人聲（含走音）", stem))
+
+        def add_recording(label, key, pitch, onset, y, t0, t1):
+            import librosa
+            feat = torch.zeros_like(item["hum"].cpu())
+            feat[mask[0].cpu()] = torch.from_numpy(hum_features(pitch, onset))
+            if not args.no_snap:        # 只處理真人錄音；擬哼唱是要展示走音程度，維持原樣
+                feat = snap_hum(feat[None], mask.cpu())[0]
+            hums.append((label, key, feat))
+            clip = librosa.resample(y[int(max(t0, 0) * 16000):int(t1 * 16000)], orig_sr=16000, target_sr=SR)
+            write_wav(args.out / f"{base}_hum_{key}_audio.wav", clip)
+            files.append((f"   {label}：原始錄音（原速）", f"{base}_hum_{key}_audio"))
+
         rh = real_hum(L)
         if rh:
             name, wav, g, s = rh
-            feat = torch.zeros_like(item["hum"].cpu())
-            feat[mask[0].cpu()] = torch.from_numpy(hum_features(g["pitch"][s:s + L], g["onset"][s:s + L]))
-            hums.append((f"真人哼唱（HumTrans {name}，不同曲）", "real", feat))
-            y = load_audio(wav)
-            t0, t1 = g["edges"][s] + g["lag"], g["edges"][s + L] + g["lag"]
-            import librosa
-            clip = librosa.resample(y[int(max(t0, 0) * 16000):int(t1 * 16000)], orig_sr=16000, target_sr=SR)
-            write_wav(args.out / f"{base}_hum_real_audio.wav", clip)
-            files.append((f"   真人哼唱：原始錄音（原速）", f"{base}_hum_real_audio"))
+            add_recording(f"真人哼唱（HumTrans {name}，不同曲）", "real", g["pitch"][s:s + L], g["onset"][s:s + L],
+                          load_audio(wav), g["edges"][s] + g["lag"], g["edges"][s + L] + g["lag"])
+        if mine:
+            pitch, onset = quantize_window(mine["f"], mine["start"], mine["step"], L)
+            if np.isfinite(pitch).any():
+                add_recording("我的哼唱", "mine", pitch, onset, mine["audio"], mine["start"], mine["start"] + L * mine["step"])
+            else:
+                print("注意：--hum-wav 在這段時間內沒有偵測到哼唱，這個片段略過；請檢查 --hum-start")
 
         for label, key, feat in hums:
             out = infill(model, x, mask, chord, feat[None].to(device), on, on, args.temperature, gen)[0].cpu().numpy()
