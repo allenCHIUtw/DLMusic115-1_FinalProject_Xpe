@@ -171,6 +171,13 @@ h2{{font-size:1.05em;margin-top:2em}} td{{padding:.2em .8em .2em 0}}</style>
 </html>""", encoding="utf-8")
 
 
+def add_vocal_args(parser):
+    parser.add_argument("--vocal", choices=["soprano", "alto", "tenor", "bass"],
+                        help="另外輸出人聲版：旋律用這個聲部唱，並把哼唱變成人聲")
+    parser.add_argument("--vocal-renderer", choices=["timidity", "svs"], default="timidity",
+                        help="timidity：SoundFont 人聲；svs：SoulX-Singer，較像真人（需先安裝，見 score2vocal/README.md）")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("checkpoints", type=Path, nargs="+")
@@ -184,9 +191,10 @@ def main():
     p.add_argument("--bpm", type=float, default=90)
     p.add_argument("--data-root", type=Path, default=DATA_ROOT)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "listen_v3")
-    from src import vocal_v3        # 只有命令列用得到；import 這個檔案的程式不需要 score2vocal
-    vocal_v3.add_args(p)
+    add_vocal_args(p)
     args = p.parse_args()
+    if args.vocal:
+        from src import vocal_v3        # 用到才載入：沒有 score2vocal 時其他功能照常
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     models = []

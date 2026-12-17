@@ -4,7 +4,7 @@
     h̃ 特徵 (L, 3) ─→ hum()   每格音高直接變成 F0 曲線，走音和漂移都聽得到（generate_v3.hum_notes 會四捨五入到半音）
 
 只影響試聽用的輸出，不改模型、訓練和評估。只移八度、不換調，因為補全段要和前後文同調。
-demo_v3.py、generate_v3.py 加 --vocal soprano 就會用到；程式在 score2vocal/，說明見 score2vocal/README.md。
+demo_v3.py、generate_v3.py 加 --vocal soprano 才會載入（參數定義在 generate_v3.add_vocal_args）；程式在 score2vocal/，說明見 score2vocal/README.md。
 """
 import sys
 from pathlib import Path
@@ -15,6 +15,8 @@ from scipy.io import wavfile
 ROOT = Path(__file__).resolve().parents[1]
 # score2vocal/ 可以放在專案裡，也可以和專案並排
 S2V = next((d for d in (ROOT / "score2vocal", ROOT.parent / "score2vocal") if (d / "score2vocal").is_dir()), ROOT / "score2vocal")
+if not (S2V / "score2vocal").is_dir():
+    raise ModuleNotFoundError("--vocal 需要 score2vocal/（放在專案裡，或和專案並排）")
 sys.path[:0] = [p for p in (str(ROOT), str(S2V)) if p not in sys.path]
 from dataloader.POPloader_v3 import STEPS_PER_BEAT  # noqa: E402
 from score2vocal.accompany import VOLUME  # noqa: E402
@@ -29,12 +31,6 @@ from score2vocal.types import F0Curve, Note, Part, Score  # noqa: E402
 VOICES = load_config("voices")
 SINGER = {"soprano": "female", "alto": "female", "tenor": "male", "bass": "male"}     # svs 的參考歌聲
 HUM_RANGE = (48, 81)        # 哼唱本身不限聲部，只避開 SoundFont 唱不好的極端音域
-
-
-def add_args(parser):
-    parser.add_argument("--vocal", choices=list(VOICES), help="另外輸出人聲版：旋律用這個聲部唱，並把哼唱變成人聲")
-    parser.add_argument("--vocal-renderer", choices=["timidity", "svs"], default="timidity",
-                        help="timidity：SoundFont 人聲；svs：SoulX-Singer，較像真人（需先安裝，見 score2vocal/README.md）")
 
 
 def _note(start, length, pitch, vel):

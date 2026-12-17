@@ -3,7 +3,7 @@
 從 v35_merge/ 執行，例如
   python experiments/melody_input/run.py hum.wav --checkpoint MODEL --bpm 90 --delay 0.12 --bars 2 --out runs/my_hum
   python experiments/melody_input/run.py hum.wav --checkpoint MODEL --bpm 90 --hum-user me --hum-start 0 --bars 2 --out runs/my_demo
-  python experiments/melody_input/run.py ../score2vocal/examples/piano.mid --checkpoint MODEL --source piano --bars 4 --out runs/my_piano
+  python experiments/melody_input/run.py score2vocal/examples/piano.mid --checkpoint MODEL --source piano --bars 4 --out runs/my_piano
   python experiments/melody_input/run.py violin.wav --checkpoint MODEL --source violin --bpm 90 --bars 2 --out runs/my_violin
 
 錄音從缺口第一拍開始計時，保留休止。--start 是缺口起點秒數，--delay 是額外的錄音延遲。
@@ -25,7 +25,7 @@ import numpy as np
 import torch
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path[:0] = [str(ROOT), str(ROOT.parent / "score2vocal")]
+sys.path[:0] = [str(ROOT), str(ROOT / "score2vocal"), str(ROOT.parent / "score2vocal")]
 from experiments.melody_input.frontend import (audio_frames, calibrate, condition, estimate_bpm,
                                                 pack_condition, recording_features, time_grid, voiced_features)
 from experiments.melody_input.trackers import THRESHOLDS

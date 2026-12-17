@@ -36,8 +36,7 @@ from dataloader.humtrans_v3 import best_segment, extract_f0, hum_grid, list_pair
 from dataloader.POPloader_v3 import (DATA_ROOT, HOLD, MEL, NO_HARM, NO_VEL, REST, STEPS_PER_BAR, STEPS_PER_BEAT,  # noqa: E402
                                      POP909HumInfilling)
 from Models.hum_chord_transformer_v3 import load_model  # noqa: E402
-from src.generate_v3 import SR, hum_notes, infill, parts_of, render, write_midi, write_page, write_wav  # noqa: E402
-from src import vocal_v3  # noqa: E402
+from src.generate_v3 import SR, add_vocal_args, hum_notes, infill, parts_of, render, write_midi, write_page, write_wav  # noqa: E402
 
 
 def main():
@@ -58,8 +57,10 @@ def main():
     p.add_argument("--hum-wav", type=Path, help="自己的哼唱錄音，每個片段都會多一個用它補全的版本")
     p.add_argument("--hum-user", help="校正時用的名字（hum_calib.py --user）")
     p.add_argument("--hum-start", type=float, default=0.0, help="--hum-wav 的第一拍在錄音的第幾秒")
-    vocal_v3.add_args(p)
+    add_vocal_args(p)
     args = p.parse_args()
+    if args.vocal:
+        from src import vocal_v3        # 用到才載入：沒有 score2vocal 時其他功能照常
     if args.hum_wav and not args.hum_wav.is_file():
         p.error(f"找不到 {args.hum_wav}")
 

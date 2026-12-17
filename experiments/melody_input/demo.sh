@@ -7,7 +7,7 @@ if [ "$#" -lt 1 ]; then
   exit 2
 fi
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
-examples="$script_dir/../../../score2vocal/examples"
+examples="$script_dir/../../score2vocal/examples"
 out=${2:-"$script_dir/../../runs/melody_input_demo"}
 py=${MELODY_PYTHON:-python}
 if ! command -v "$py" >/dev/null && [ -x "$HOME/miniconda3/envs/pt/bin/python" ]; then
