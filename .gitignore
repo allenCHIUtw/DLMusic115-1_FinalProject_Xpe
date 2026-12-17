@@ -27,3 +27,11 @@ runs/
 
 # 同學的 demo：內含 MUSDB18 音檔，不可公開上傳
 demo.html
+
+# score2vocal：歌聲合成的環境與模型（約 10 GB，用 setup_soulx.sh 安裝）；參考歌聲要進 repo
+score2vocal/.venv*/
+score2vocal/third_party/
+score2vocal/models/
+score2vocal/outputs/*
+!score2vocal/outputs/.gitkeep
+!score2vocal/assets/singers/*.wav
