@@ -159,7 +159,7 @@ def write_page(path, clips, title="v3 哼唱＋和弦條件式補全試聽", not
     for head, files in clips:
         players = "".join(
             f'<tr><td>{html.escape(label)}</td><td><audio controls preload="none" src="{f}.wav"></audio></td>'
-            f'<td>{"" if f.endswith("_hum_audio") else f"<a href={chr(34)}{f}.mid{chr(34)}>MIDI</a>"}</td></tr>'
+            f'<td>{"" if f.endswith("_audio") else f"<a href={chr(34)}{f}.mid{chr(34)}>MIDI</a>"}</td></tr>'
             for label, f in files)
         rows.append(f"<h2>{html.escape(head)}</h2><table>{players}</table>")
     path.write_text(f"""<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
@@ -184,6 +184,8 @@ def main():
     p.add_argument("--bpm", type=float, default=90)
     p.add_argument("--data-root", type=Path, default=DATA_ROOT)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "listen_v3")
+    from src import vocal_v3        # 只有命令列用得到；import 這個檔案的程式不需要 score2vocal
+    vocal_v3.add_args(p)
     args = p.parse_args()
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -228,11 +230,20 @@ def main():
         write_midi(args.out / f"{base}_hum.mid", hum_part, args.bpm)
         write_wav(args.out / f"{base}_hum.wav", render(hum_part, args.bpm, n_steps))
         files.append(("擬哼唱 h̃（參考，放在原曲旋律的音域）", f"{base}_hum"))
+        if args.vocal and vocal_v3.hum(feat, ref, args.bpm, args.out / f"{base}_hum_vocal", (a - lo) * STEPS_PER_BAR,
+                                       args.vocal, args.vocal_renderer):
+            files.append(("擬哼唱 h̃｜人聲（含走音）", f"{base}_hum_vocal"))
+        vocal_shift = None      # 人聲的八度由原曲決定，各版本共用
         for label, key, seq in versions:
             parts = parts_of(seq[span])
             write_midi(args.out / f"{base}_{key}.mid", parts, args.bpm)
             write_wav(args.out / f"{base}_{key}.wav", render(parts, args.bpm, n_steps))
             files.append((label, f"{base}_{key}"))
+            rep = args.vocal and vocal_v3.sing(parts, args.bpm, args.out / f"{base}_{key}_vocal", args.vocal,
+                                               args.vocal_renderer, vocal_shift)
+            if rep:
+                vocal_shift = rep["shift_semitones"]
+                files.append((f"{label}｜人聲演唱", f"{base}_{key}_vocal"))
         clips.append((head, files))
         print(head)
     write_page(args.out / "index.html", clips,
