@@ -11,6 +11,7 @@
          不哼       只給和弦（對照）
        每種哼唱也附上哼唱本身（擬哼唱以合成音播放；真人哼唱附原始錄音）。
 
+    python src/demo_v3.py --n 1    # 內附 Clean+C seed 0
     python src/demo_v3.py runs/v3_rel_lam0.5_s0_thfit --fit runs/hum_fit_v3/fit.json --n 4
     → 用瀏覽器打開 runs/demo_v3/index.html
     真人哼唱預設用「每人延遲校正」切格點（dataloader/hum_calib.py），不看這段的標註；--hum-align oracle 是舊做法
@@ -30,18 +31,18 @@ import torch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from dataloader.hum_calib import lag_for, load_calib, quantize_window, recording_f0  # noqa: E402
-from dataloader.hum_degrade_v3 import hum_features  # noqa: E402
+from dataloader.hum_degrade_v3 import DEFAULT_THETA, hum_features  # noqa: E402
 from dataloader.hum_snap import snap_hum  # noqa: E402
-from dataloader.humtrans_v3 import best_segment, extract_f0, hum_grid, list_pairs, load_audio  # noqa: E402
+from dataloader.humtrans_v3 import HUMTRANS_ROOT, best_segment, extract_f0, hum_grid, list_pairs, load_audio  # noqa: E402
 from dataloader.POPloader_v3 import (DATA_ROOT, HOLD, MEL, NO_HARM, NO_VEL, REST, STEPS_PER_BAR, STEPS_PER_BEAT,  # noqa: E402
                                      POP909HumInfilling)
 from Models.hum_chord_transformer_v3 import load_model  # noqa: E402
-from src.generate_v3 import SR, add_vocal_args, hum_notes, infill, parts_of, render, write_midi, write_page, write_wav  # noqa: E402
+from src.generate_v3 import DEFAULT_CHECKPOINT, SR, add_vocal_args, hum_notes, infill, parts_of, render, write_midi, write_page, write_wav  # noqa: E402
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("checkpoint", type=Path)
+    p.add_argument("checkpoint", type=Path, nargs="?", default=DEFAULT_CHECKPOINT, help="預設使用 Clean+C seed 0")
     p.add_argument("--fit", type=Path, help="fit.json（取 σ*；沒給用 1）")
     p.add_argument("--n", type=int, default=4)
     p.add_argument("--heavy", type=float, default=2.5, help="走音哼唱的 σ")
@@ -70,7 +71,9 @@ def main():
     styles = [("乾淨哼唱（σ = 0）", "clean", 0.0), (f"一般哼唱（σ* = {sigma_star:.2f}）", "typical", sigma_star),
               (f"走音哼唱（σ = {args.heavy:g}）", "heavy", args.heavy)]
     # 同一個 seed → 同一批視窗與遮罩，只有哼唱的退化強度不同
-    sets = {key: POP909HumInfilling("test", root=args.data_root, theta=ck["theta"], sigma=s, seed=args.seed)
+    # Clean+C 訓練時關閉了所有走音參數，試聽比較改用預設的擬哼唱參數。
+    theta = DEFAULT_THETA if ck.get("sigma_max") == 0 else ck["theta"]
+    sets = {key: POP909HumInfilling("test", root=args.data_root, theta=theta, sigma=s, seed=args.seed)
             for _, key, s in styles}
     ds = sets["clean"]
     picks = [int(i) for i in np.random.default_rng(args.seed).choice(len(ds), args.n, replace=False)]
@@ -89,7 +92,11 @@ def main():
                 "start": args.hum_start + person_lag(args.hum_user)}
 
     # 真人哼唱：每個片段配一段遮罩長度相同的 HumTrans TEST 錄音
-    humtrans = iter(list_pairs(split="TEST", limit=200, seed=args.seed + 7))
+    if (HUMTRANS_ROOT / "train_valid_test_keys.json").is_file():
+        humtrans = iter(list_pairs(split="TEST", limit=200, seed=args.seed + 7))
+    else:
+        print("未找到 HumTrans，跳過資料集真人錄音。可設定 HUMTRANS_ROOT 或用 --hum-wav 提供錄音。")
+        humtrans = iter(())
 
     def real_hum(n_steps):
         for name, wav, mid in humtrans:

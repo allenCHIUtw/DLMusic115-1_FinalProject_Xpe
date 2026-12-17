@@ -34,7 +34,7 @@ MAX_LAG = 1.5
 def load_calib():
     """{名字: [每段錄音的延遲（秒）]}；同名時以使用者的校正為準。"""
     out = {}
-    for path in (HUMTRANS_CALIB, USER_CALIB):
+    for path in (ROOT / "checkpoints/humtrans_calib.json", HUMTRANS_CALIB, USER_CALIB):
         if path.exists():
             out |= json.loads(path.read_text())
     return out

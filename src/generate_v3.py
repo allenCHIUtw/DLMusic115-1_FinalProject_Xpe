@@ -24,6 +24,7 @@ from dataloader.POPloader_v3 import (BASS, DATA_ROOT, HARM, HOLD, MEL, NO_HARM, 
                                      STEPS_PER_BAR, STEPS_PER_BEAT, VEL, POP909HumInfilling, vel_center)
 from Models.hum_chord_transformer_v3 import load_model  # noqa: E402
 
+DEFAULT_CHECKPOINT = ROOT / "checkpoints/clean_c_s0"
 SR = 22050
 HARM_LOW = 55          # 和聲音級放在 G3–F#4
 HARM_MAX_LEN = 8
@@ -180,7 +181,7 @@ def add_vocal_args(parser):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("checkpoints", type=Path, nargs="+")
+    p.add_argument("checkpoints", type=Path, nargs="*", default=[DEFAULT_CHECKPOINT], help="預設使用 Clean+C seed 0")
     p.add_argument("--conds", nargs="+", choices=list(CONDS), default=["none", "chord", "hum", "both"])
     p.add_argument("--n", type=int, default=4)
     p.add_argument("--split", choices=["val", "test"], default="val")

@@ -73,7 +73,8 @@ def main():
             M.append((name, seg, g["pitch"][s:s + L])); break
     tunes = [n.split("_")[1] for n, *_ in M]
     print(f"可用 {len(M)} 段、{len(set(tunes))} 首曲目；視窗池 { {m: len(v) for m, v in pool.items()} }，使用 {used}", flush=True)
-    dev = "cuda"; X = {k: torch.stack(v).to(dev) for k, v in T.items()}; B = len(M)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    X = {k: torch.stack(v).to(dev) for k, v in T.items()}; B = len(M)
     R = {}
     for c in a.conds:
         for s in a.seeds:
@@ -105,6 +106,7 @@ def main():
             d = diff_ci(pooled(x, h, q, "hum_acc"), tunes, pooled(y, h, q, "hum_acc"), tunes)
             d["per_seed"] = [mean(R[x, s, h, q]["hum_acc"]) - mean(R[y, s, h, q]["hum_acc"]) for s in a.seeds]
             res["diff"][f"{x}-{y} {h}/{q}"] = d
+    a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_text(json.dumps(res, indent=2, default=float))
     print(json.dumps(res, indent=1, default=float))
 

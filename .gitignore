@@ -11,6 +11,7 @@ build/
 # 訓練輸出（checkpoint、TensorBoard、試聽檔）
 runs/
 *.pt
+!/checkpoints/clean_c_s[012]/best.pt
 *.tmp
 
 # 音檔與圖檔暫存
