@@ -1,0 +1,6 @@
+{
+  "_說明": "每種來源樂器的預設處理。programs 用來在多軌 MIDI 中自動找聲部（從 0 起算，含頭尾）。min_note_sec：比這短的音會併入前一個音。",
+  "piano":   {"programs": [0, 7],   "select": "skyline", "min_note_sec": 0.10},
+  "violin":  {"programs": [40, 40], "select": "skyline", "min_note_sec": 0.12},
+  "trumpet": {"programs": [56, 56], "select": "skyline", "min_note_sec": 0.10}
+}
