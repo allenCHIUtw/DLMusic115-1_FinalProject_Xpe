@@ -24,6 +24,7 @@ from dataloader.POPloader_v3 import (BASS, DATA_ROOT, HARM, HOLD, MEL, NO_HARM, 
                                      STEPS_PER_BAR, STEPS_PER_BEAT, VEL, POP909HumInfilling, vel_center)
 from Models.hum_chord_transformer_v3 import load_model  # noqa: E402
 
+DEFAULT_CHECKPOINT = ROOT / "checkpoints/clean_c_s0"
 SR = 22050
 HARM_LOW = 55          # 和聲音級放在 G3–F#4
 HARM_MAX_LEN = 8
@@ -159,7 +160,7 @@ def write_page(path, clips, title="v3 哼唱＋和弦條件式補全試聽", not
     for head, files in clips:
         players = "".join(
             f'<tr><td>{html.escape(label)}</td><td><audio controls preload="none" src="{f}.wav"></audio></td>'
-            f'<td>{"" if f.endswith("_hum_audio") else f"<a href={chr(34)}{f}.mid{chr(34)}>MIDI</a>"}</td></tr>'
+            f'<td>{"" if f.endswith("_audio") else f"<a href={chr(34)}{f}.mid{chr(34)}>MIDI</a>"}</td></tr>'
             for label, f in files)
         rows.append(f"<h2>{html.escape(head)}</h2><table>{players}</table>")
     path.write_text(f"""<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
@@ -171,9 +172,16 @@ h2{{font-size:1.05em;margin-top:2em}} td{{padding:.2em .8em .2em 0}}</style>
 </html>""", encoding="utf-8")
 
 
+def add_vocal_args(parser):
+    parser.add_argument("--vocal", choices=["soprano", "alto", "tenor", "bass"],
+                        help="另外輸出人聲版：旋律用這個聲部唱，並把哼唱變成人聲")
+    parser.add_argument("--vocal-renderer", choices=["timidity", "svs"], default="timidity",
+                        help="timidity：SoundFont 人聲；svs：SoulX-Singer，較像真人（需先安裝，見 score2vocal/README.md）")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("checkpoints", type=Path, nargs="+")
+    p.add_argument("checkpoints", type=Path, nargs="*", default=[DEFAULT_CHECKPOINT], help="預設使用 Clean+C seed 0")
     p.add_argument("--conds", nargs="+", choices=list(CONDS), default=["none", "chord", "hum", "both"])
     p.add_argument("--n", type=int, default=4)
     p.add_argument("--split", choices=["val", "test"], default="val")
@@ -184,7 +192,10 @@ def main():
     p.add_argument("--bpm", type=float, default=90)
     p.add_argument("--data-root", type=Path, default=DATA_ROOT)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "listen_v3")
+    add_vocal_args(p)
     args = p.parse_args()
+    if args.vocal:
+        from src import vocal_v3        # 用到才載入：沒有 score2vocal 時其他功能照常
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     models = []
@@ -228,11 +239,20 @@ def main():
         write_midi(args.out / f"{base}_hum.mid", hum_part, args.bpm)
         write_wav(args.out / f"{base}_hum.wav", render(hum_part, args.bpm, n_steps))
         files.append(("擬哼唱 h̃（參考，放在原曲旋律的音域）", f"{base}_hum"))
+        if args.vocal and vocal_v3.hum(feat, ref, args.bpm, args.out / f"{base}_hum_vocal", (a - lo) * STEPS_PER_BAR,
+                                       args.vocal, args.vocal_renderer):
+            files.append(("擬哼唱 h̃｜人聲（含走音）", f"{base}_hum_vocal"))
+        vocal_shift = None      # 人聲的八度由原曲決定，各版本共用
         for label, key, seq in versions:
             parts = parts_of(seq[span])
             write_midi(args.out / f"{base}_{key}.mid", parts, args.bpm)
             write_wav(args.out / f"{base}_{key}.wav", render(parts, args.bpm, n_steps))
             files.append((label, f"{base}_{key}"))
+            rep = args.vocal and vocal_v3.sing(parts, args.bpm, args.out / f"{base}_{key}_vocal", args.vocal,
+                                               args.vocal_renderer, vocal_shift)
+            if rep:
+                vocal_shift = rep["shift_semitones"]
+                files.append((f"{label}｜人聲演唱", f"{base}_{key}_vocal"))
         clips.append((head, files))
         print(head)
     write_page(args.out / "index.html", clips,

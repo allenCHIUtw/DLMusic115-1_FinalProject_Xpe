@@ -1,0 +1,7 @@
+{
+  "_說明": "low/high 為 MIDI 音高（60 = C4），是常用的舒適音域，可依歌手調整。program 從 0 起算：52 合唱啊、53 人聲嗚。",
+  "soprano": {"low": 60, "high": 81, "program": 53},
+  "alto":    {"low": 55, "high": 74, "program": 53},
+  "tenor":   {"low": 48, "high": 69, "program": 53},
+  "bass":    {"low": 40, "high": 62, "program": 53}
+}
