@@ -37,10 +37,11 @@ def main():
     p.add_argument("--temperature", type=float, default=0.2)
     p.add_argument("--limit", type=int)
     p.add_argument("--out", type=Path, default=ROOT / "runs" / "eval_v5a3" / "nochord_pop_val")
+    p.add_argument("--dataset", choices=("pop909", "pop909_cl"), default="pop909")
     a = p.parse_args()
     if len(a.names) != len(a.checkpoints):
         sys.exit("--names 的數量要和 checkpoint 相同")
-    for k, v in dict(set="pop", split="val", data_root=None, dataset="pop909", mask_bars=[2, 4], sigma=1.0, bank_p=1.0,
+    for k, v in dict(set="pop", split="val", data_root=None, mask_bars=[2, 4], sigma=1.0, bank_p=1.0,
                      no_acc=False, warp_fit=None, seed=0, batch_size=64, workers=2, rounds=10).items():
         setattr(a, k, v)
     device = "cuda" if torch.cuda.is_available() else "cpu"
